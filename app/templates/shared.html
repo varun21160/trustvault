@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Shared With Me — TrustVault{% endblock %}
+{% block content %}
+<h2>Shared With Me</h2>
+{% if items %}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Permission</th>
+      <th>Type</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td><a href="/documents/{{ item.doc.id }}">{{ item.doc.original_name }}</a></td>
+      <td><mark>{{ item.level | upper }}</mark></td>
+      <td><code>{{ item.doc.content_type }}</code></td>
+      <td>
+        <a href="/documents/{{ item.doc.id }}/view" target="_blank">View</a>
+        {% if item.level == "download" %}
+          | <a href="/documents/{{ item.doc.id }}/download">Download</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No documents have been shared with you.</p>
+{% endif %}
+{% endblock %}

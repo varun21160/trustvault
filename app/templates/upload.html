@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Upload Document — TrustVault{% endblock %}
+{% block content %}
+<article style="max-width: 520px; margin: 2rem auto;">
+  <h2>Upload Document</h2>
+  <p><small>Max size: 5 MB. Allowed types: PDF, PNG, JPEG, plain text.</small></p>
+  <form method="post" action="/documents/upload" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="file">Select file</label>
+    <input type="file" id="file" name="file" required>
+    <button type="submit">Upload</button>
+  </form>
+</article>
+{% endblock %}

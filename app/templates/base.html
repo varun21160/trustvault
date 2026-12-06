@@ -14,6 +14,9 @@
       </ul>
       <ul>
         {% if user %}
+          <li><a href="/documents">My Documents</a></li>
+          <li><a href="/shared">Shared With Me</a></li>
+          <li><a href="/documents/upload">Upload</a></li>
           <li><small>{{ user.email }} ({{ user.role.value }})</small></li>
           <li>
             <form method="post" action="/logout" style="margin: 0;">

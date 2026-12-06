@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}My Documents — TrustVault{% endblock %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center;">
+  <h2>My Documents</h2>
+  <a href="/documents/upload" role="button">Upload Document</a>
+</div>
+{% if documents %}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Size</th>
+      <th>Uploaded</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for doc in documents %}
+    <tr>
+      <td><a href="/documents/{{ doc.id }}">{{ doc.original_name }}</a></td>
+      <td><code>{{ doc.content_type }}</code></td>
+      <td>{{ doc.size_bytes }} B</td>
+      <td>{{ doc.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>
+        <a href="/documents/{{ doc.id }}/view" target="_blank">View</a> |
+        <a href="/documents/{{ doc.id }}/download">Download</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>You haven't uploaded any documents yet.</p>
+{% endif %}
+{% endblock %}

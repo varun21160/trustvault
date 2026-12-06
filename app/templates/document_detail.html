@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.original_name }} — TrustVault{% endblock %}
+{% block content %}
+<article>
+  <header style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+      <h2 style="margin-bottom: 0;">{{ doc.original_name }}</h2>
+      <small>Access: <mark>{{ access_level | upper }}</mark> · {{ doc.content_type }} · {{ doc.size_bytes }} B</small>
+    </div>
+    <div>
+      <a href="/documents/{{ doc.id }}/view" target="_blank" role="button" class="secondary">View</a>
+      {% if access_level in ("owner", "download") %}
+        <a href="/documents/{{ doc.id }}/download" role="button">Download</a>
+      {% endif %}
+    </div>
+  </header>
+  <p><small>SHA-256: <code>{{ doc.sha256 }}</code></small></p>
+</article>
+
+{% if access_level == "owner" %}
+<article>
+  <h3>Share Document</h3>
+  <form method="post" action="/documents/{{ doc.id }}/share" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="email" name="email" placeholder="Recipient email" required style="flex: 2;">
+    <select name="level" style="flex: 1;">
+      <option value="view">View only</option>
+      <option value="download">Download</option>
+    </select>
+    <button type="submit" style="flex: 0;">Share</button>
+  </form>
+
+  <h4>Active Grants</h4>
+  {% if grants %}
+  <table>
+    <thead>
+      <tr>
+        <th>User</th>
+        <th>Level</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in grants %}
+      <tr>
+        <td>{{ item.email }}</td>
+        <td><mark>{{ item.grant.level.value | upper }}</mark></td>
+        <td>
+          <form method="post" action="/documents/{{ doc.id }}/revoke" style="margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="target_user_id" value="{{ item.grant.user_id }}">
+            <button type="submit" class="secondary outline" style="padding: 0.25rem 0.6rem;">Revoke</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p><small>Private — not shared with anyone.</small></p>
+  {% endif %}
+</article>
+
+<article>
+  <h3>Danger Zone</h3>
+  <form method="post" action="/documents/{{ doc.id }}/delete" style="margin: 0;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="contrast">Delete Document</button>
+  </form>
+</article>
+{% endif %}
+{% endblock %}

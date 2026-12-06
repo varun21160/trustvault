@@ -6,7 +6,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.deps import get_optional_user
 from app.models.user import User
-from app.routers import auth
+from app.routers import auth, documents
 from app.security import SecurityHeadersMiddleware, limiter
 from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token
 
@@ -16,6 +16,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(auth.router)
+app.include_router(documents.router)
 
 templates = Jinja2Templates(directory="app/templates")
 
@@ -56,9 +57,4 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 def home(request: Request, user: User | None = Depends(get_optional_user)):
     if user is None:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    csrf_token = generate_csrf_token(request.cookies.get(SESSION_COOKIE_NAME, ""))
-    return templates.TemplateResponse(
-        request,
-        "base.html",
-        {"user": user, "csrf_token": csrf_token, "error": None},
-    )
+    return RedirectResponse(url="/documents", status_code=status.HTTP_303_SEE_OTHER)
