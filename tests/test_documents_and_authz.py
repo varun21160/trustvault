@@ -235,3 +235,58 @@ def test_delete_nulls_data_and_returns_404_to_owner(client, db_session):
     doc = db_session.scalar(select(Document).where(Document.id == doc_id))
     assert doc.deleted_at is not None
     assert doc.data is None
+
+
+def test_admin_can_share_revoke_and_delete_via_require_access(client, db_session):
+    from app.models.user import UserRole
+    from app.services.auth import hash_password
+
+    _signup_and_login(client, "doc_owner@example.com")
+    doc_id = _upload_txt(client)
+
+    client.cookies.clear()
+    _signup_and_login(client, "recipient@example.com")
+    recipient = db_session.scalar(select(User).where(User.email == "recipient@example.com"))
+
+    # Create admin directly in DB
+    admin = User(
+        email="admin@example.com",
+        password_hash=hash_password("adminpassword123"),
+        role=UserRole.admin,
+    )
+    db_session.add(admin)
+    db_session.commit()
+
+    client.cookies.clear()
+    login_csrf = extract_csrf(client.get("/login").text)
+    client.post(
+        "/login",
+        data={"email": "admin@example.com", "password": "adminpassword123", "csrf_token": login_csrf},
+    )
+
+    # Admin shares, revokes, and deletes
+    csrf = extract_csrf(client.get(f"/documents/{doc_id}").text)
+    assert (
+        client.post(
+            f"/documents/{doc_id}/share",
+            data={"email": "recipient@example.com", "level": "view", "csrf_token": csrf},
+            follow_redirects=False,
+        ).status_code
+        == 303
+    )
+    assert (
+        client.post(
+            f"/documents/{doc_id}/revoke",
+            data={"target_user_id": str(recipient.id), "csrf_token": csrf},
+            follow_redirects=False,
+        ).status_code
+        == 303
+    )
+    assert (
+        client.post(
+            f"/documents/{doc_id}/delete",
+            data={"csrf_token": csrf},
+            follow_redirects=False,
+        ).status_code
+        == 303
+    )
