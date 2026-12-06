@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}TrustVault{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css">
+</head>
+<body>
+  <header class="container">
+    <nav>
+      <ul>
+        <li><strong><a href="/">TrustVault</a></strong></li>
+      </ul>
+      <ul>
+        {% if user %}
+          <li><small>{{ user.email }} ({{ user.role.value }})</small></li>
+          <li>
+            <form method="post" action="/logout" style="margin: 0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="secondary outline" style="padding: 0.35rem 0.75rem;">Log out</button>
+            </form>
+          </li>
+        {% else %}
+          <li><a href="/login">Log in</a></li>
+          <li><a href="/signup">Sign up</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+  </header>
+  <main class="container">
+    {% if error %}
+      <article style="border-left: 4px solid var(--pico-del-color); padding: 0.75rem 1rem;">
+        <strong>Error:</strong> {{ error }}
+      </article>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
