@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.database import get_db
@@ -59,12 +59,14 @@ def shared_with_me(
     user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
+    now = datetime.now(timezone.utc)
     rows = db.execute(
         select(Document, Grant.level)
         .join(Grant, Grant.document_id == Document.id)
         .where(
             Grant.user_id == user.id,
             Grant.revoked_at.is_(None),
+            or_(Grant.expires_at.is_(None), Grant.expires_at > now),
             Document.deleted_at.is_(None),
         )
         .order_by(Grant.created_at.desc())

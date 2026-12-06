@@ -129,8 +129,9 @@ def test_expired_share_grant_refused_server_side(client, db_session):
     grant.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     db_session.commit()
 
-    # Refused immediately after expiry
+    # Refused immediately after expiry and hidden from /shared
     assert client.get(f"/documents/{doc_id}/view").status_code == 404
+    assert "exp.txt" not in client.get("/shared").text
 
 
 def test_ai_prompt_injection_metadata_only_and_escaped(client):
