@@ -1,8 +1,9 @@
 import uuid
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.document import Document
@@ -62,11 +63,13 @@ def require_access(
         db.commit()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
 
+    now = datetime.now(timezone.utc)
     grant = db.scalar(
         select(Grant).where(
             Grant.document_id == doc.id,
             Grant.user_id == user.id,
             Grant.revoked_at.is_(None),
+            or_(Grant.expires_at.is_(None), Grant.expires_at > now),
         )
     )
     if grant is None:

@@ -1,0 +1,117 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock, patch
+
+from sqlalchemy import select
+
+from app.config import settings
+from app.models.grant import Grant
+from app.models.user import User
+from app.services.auth import SESSION_COOKIE_NAME
+from tests.conftest import extract_csrf
+
+
+def _signup(client, email: str) -> str:
+    csrf = extract_csrf(client.get("/signup").text)
+    r = client.post(
+        "/signup",
+        data={"email": email, "password": "strongpassword123", "csrf_token": csrf},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    return client.cookies.get(SESSION_COOKIE_NAME)
+
+
+def test_rule_based_suspicious_activity_badge(client):
+    owner_cookie = _signup(client, "alert_owner@example.com")
+    up_csrf = extract_csrf(client.get("/documents/upload").text)
+    r = client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf},
+        files={"file": ("doc.txt", b"hello", "text/plain")},
+        follow_redirects=False,
+    )
+    doc_id = r.headers["location"].split("/")[-1]
+
+    # Stranger triggers 3 denied attempts
+    client.cookies.clear()
+    _signup(client, "alert_attacker@example.com")
+    for _ in range(3):
+        assert client.get(f"/documents/{doc_id}/download").status_code == 404
+
+    client.cookies.set(SESSION_COOKIE_NAME, owner_cookie)
+    r_audit = client.get("/audit")
+    assert r_audit.status_code == 200
+    assert "Suspicious Activity" in r_audit.text
+
+
+def test_ai_audit_analyst_mocked_metadata_only_and_idor(client):
+    alice_cookie = _signup(client, "ai_alice@example.com")
+    up_csrf = extract_csrf(client.get("/documents/upload").text)
+    client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf},
+        files={"file": ("secret_filename.txt", b"TOP_SECRET_CONTENT", "text/plain")},
+    )
+
+    settings.anthropic_api_key = "test-key"
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {"content": [{"text": "Summary: <script>alert(1)</script> normal activity."}]}
+    mock_resp.raise_for_status.return_value = None
+
+    try:
+        with patch("app.services.ai_analyst.httpx.post", return_value=mock_resp) as mock_post:
+            csrf = extract_csrf(client.get("/audit").text)
+            r = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r.status_code == 200
+            # Output is HTML-escaped
+            assert "<script>alert(1)</script>" not in r.text
+            assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r.text
+
+            # Verify ONLY metadata was sent (never file contents or filename)
+            sent_body = mock_post.call_args.kwargs["json"]["messages"][0]["content"]
+            assert "TOP_SECRET_CONTENT" not in sent_body
+            assert "secret_filename.txt" not in sent_body
+
+        # Graceful fallback on API failure
+        with patch("app.services.ai_analyst.httpx.post", side_effect=RuntimeError("timeout")):
+            csrf = extract_csrf(client.get("/audit").text)
+            r_fail = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r_fail.status_code == 200
+            assert "temporarily unavailable" in r_fail.text
+    finally:
+        settings.anthropic_api_key = None
+
+
+def test_expired_share_grant_refused_server_side(client, db_session):
+    owner_cookie = _signup(client, "exp_owner@example.com")
+    up_csrf = extract_csrf(client.get("/documents/upload").text)
+    r = client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf},
+        files={"file": ("exp.txt", b"expiring", "text/plain")},
+        follow_redirects=False,
+    )
+    doc_id = r.headers["location"].split("/")[-1]
+
+    client.cookies.clear()
+    bob_cookie = _signup(client, "exp_bob@example.com")
+    bob = db_session.scalar(select(User).where(User.email == "exp_bob@example.com"))
+
+    client.cookies.set(SESSION_COOKIE_NAME, owner_cookie)
+    csrf = extract_csrf(client.get(f"/documents/{doc_id}").text)
+    client.post(
+        f"/documents/{doc_id}/share",
+        data={"email": "exp_bob@example.com", "level": "view", "expires_hours": "1", "csrf_token": csrf},
+    )
+
+    # Active before expiry
+    client.cookies.set(SESSION_COOKIE_NAME, bob_cookie)
+    assert client.get(f"/documents/{doc_id}/view").status_code == 200
+
+    # Expire the grant in DB
+    grant = db_session.scalar(select(Grant).where(Grant.user_id == bob.id))
+    grant.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db_session.commit()
+
+    # Refused immediately after expiry
+    assert client.get(f"/documents/{doc_id}/view").status_code == 404

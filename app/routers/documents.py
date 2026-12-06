@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -254,6 +254,7 @@ def share_document(
     request: Request,
     email: str = Form(...),
     level: str = Form(...),
+    expires_hours: str = Form(""),
     csrf_token: str = Form(""),
     user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
@@ -272,6 +273,15 @@ def share_document(
     if target is None or target.id == doc.owner_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot share with that user")
 
+    expires_at = None
+    if expires_hours.strip():
+        try:
+            hours = int(expires_hours.strip())
+            if hours > 0:
+                expires_at = datetime.now(timezone.utc) + timedelta(hours=hours)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid expiry hours")
+
     existing = db.scalar(
         select(Grant).where(
             Grant.document_id == doc.id,
@@ -282,6 +292,7 @@ def share_document(
     if existing is not None:
         old_level = existing.level.value
         existing.level = grant_level
+        existing.expires_at = expires_at
         audit.record(
             db,
             actor_id=user.id,
@@ -299,6 +310,7 @@ def share_document(
                 user_id=target.id,
                 level=grant_level,
                 granted_by=user.id,
+                expires_at=expires_at,
             )
         )
         audit.record(
