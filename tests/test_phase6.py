@@ -45,7 +45,7 @@ def test_rule_based_suspicious_activity_badge(client):
 
 
 def test_ai_audit_analyst_mocked_metadata_only_and_idor(client):
-    alice_cookie = _signup(client, "ai_alice@example.com")
+    _signup(client, "ai_alice@example.com")
     up_csrf = extract_csrf(client.get("/documents/upload").text)
     client.post(
         "/documents/upload",
