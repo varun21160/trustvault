@@ -322,3 +322,29 @@ def test_upload_rejects_large_content_length_with_413(client):
         headers={"Content-Length": str(6 * 1024 * 1024)},
     )
     assert r.status_code == 413
+
+
+def test_view_reads_bytes_before_commit(client, db_session):
+    from sqlalchemy import inspect
+
+    _signup_and_login(client, "view_order@example.com")
+    doc_id = _upload_txt(client, content=b"view-before-commit")
+
+    # Ensure Document.data is unloaded in session before /view
+    db_session.expire_all()
+    orig_commit = db_session.commit
+    data_loaded_at_commit = []
+
+    def spy_commit():
+        doc = db_session.scalar(select(Document).where(Document.id == doc_id))
+        data_loaded_at_commit.append("data" not in inspect(doc).unloaded)
+        return orig_commit()
+
+    db_session.commit = spy_commit
+    try:
+        r = client.get(f"/documents/{doc_id}/view")
+        assert r.status_code == 200
+        assert r.content == b"view-before-commit"
+        assert data_loaded_at_commit == [True]
+    finally:
+        db_session.commit = orig_commit
