@@ -131,33 +131,36 @@ def test_rate_limit_on_login_and_signup(client):
 
 
 def test_cookie_flags_and_hashed_session_in_db(client, db_session):
+    from fastapi.testclient import TestClient
+
     from app.config import settings
+    from app.main import app
 
     csrf = extract_csrf(client.get("/signup").text)
     client.post(
         "/signup",
         data={"email": "cookie_test@example.com", "password": "strongpassword123", "csrf_token": csrf},
     )
-    client.cookies.clear()
 
     settings.cookie_secure = True
     try:
-        login_csrf = extract_csrf(client.get("/login").text)
-        r = client.post(
-            "/login",
-            data={"email": "cookie_test@example.com", "password": "strongpassword123", "csrf_token": login_csrf},
-            follow_redirects=False,
-        )
-        assert r.status_code == 303
-        set_cookie = r.headers.get("set-cookie", "")
-        assert "tv_session=" in set_cookie
-        assert "HttpOnly" in set_cookie
-        assert "SameSite=lax" in set_cookie
-        assert "Secure" in set_cookie
+        with TestClient(app, base_url="https://testserver") as https_client:
+            login_csrf = extract_csrf(https_client.get("/login").text)
+            r = https_client.post(
+                "/login",
+                data={"email": "cookie_test@example.com", "password": "strongpassword123", "csrf_token": login_csrf},
+                follow_redirects=False,
+            )
+            assert r.status_code == 303
+            set_cookie = r.headers.get("set-cookie", "")
+            assert "tv_session=" in set_cookie
+            assert "HttpOnly" in set_cookie
+            assert "SameSite=lax" in set_cookie
+            assert "Secure" in set_cookie
 
-        raw_token = r.cookies.get(SESSION_COOKIE_NAME)
-        sess = db_session.scalar(select(UserSession).where(UserSession.token_hash == hash_token(raw_token)))
-        assert sess is not None
-        assert sess.token_hash != raw_token
+            raw_token = r.cookies.get(SESSION_COOKIE_NAME)
+            sess = db_session.scalar(select(UserSession).where(UserSession.token_hash == hash_token(raw_token)))
+            assert sess is not None
+            assert sess.token_hash != raw_token
     finally:
         settings.cookie_secure = False
