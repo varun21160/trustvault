@@ -1,0 +1,2 @@
+[tool.pyrefly]
+site-package-path = ["C:\\Users\\varun\\AppData\\Roaming\\Python\\Python312\\site-packages"]
