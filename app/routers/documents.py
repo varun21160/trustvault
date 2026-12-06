@@ -277,10 +277,11 @@ def share_document(
     if expires_hours.strip():
         try:
             hours = int(expires_hours.strip())
-            if hours > 0:
-                expires_at = datetime.now(timezone.utc) + timedelta(hours=hours)
         except ValueError:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid expiry hours")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Expiry hours must be an integer between 1 and 8760")
+        if hours < 1 or hours > 8760:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Expiry hours must be between 1 and 8760")
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=hours)
 
     existing = db.scalar(
         select(Grant).where(

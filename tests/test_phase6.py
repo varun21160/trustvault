@@ -162,3 +162,37 @@ def test_ai_prompt_injection_metadata_only_and_escaped(client):
             assert "inj.txt" not in sent_body
     finally:
         settings.gemini_api_key = None
+
+
+def test_share_expiry_input_validation(client):
+    _signup(client, "exp_val_owner@example.com")
+    up_csrf = extract_csrf(client.get("/documents/upload").text)
+    r = client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf},
+        files={"file": ("v.txt", b"v", "text/plain")},
+        follow_redirects=False,
+    )
+    doc_id = r.headers["location"].split("/")[-1]
+    owner_cookie = client.cookies.get(SESSION_COOKIE_NAME)
+
+    client.cookies.clear()
+    _signup(client, "exp_val_bob@example.com")
+    client.cookies.set(SESSION_COOKIE_NAME, owner_cookie)
+    csrf = extract_csrf(client.get(f"/documents/{doc_id}").text)
+
+    for valid in ("", "1", "8760"):
+        res = client.post(
+            f"/documents/{doc_id}/share",
+            data={"email": "exp_val_bob@example.com", "level": "view", "expires_hours": valid, "csrf_token": csrf},
+            follow_redirects=False,
+        )
+        assert res.status_code == 303
+
+    for invalid in ("0", "-5", "8761", "abc", "999999999999999"):
+        res = client.post(
+            f"/documents/{doc_id}/share",
+            data={"email": "exp_val_bob@example.com", "level": "view", "expires_hours": invalid, "csrf_token": csrf},
+            follow_redirects=False,
+        )
+        assert res.status_code == 400
