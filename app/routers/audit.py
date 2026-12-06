@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -12,8 +12,9 @@ from app.deps import get_current_user, require_admin
 from app.models.audit_log import AuditLog
 from app.models.document import Document
 from app.models.user import User, UserRole
-from app.services import alerts, audit
-from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token
+from app.security import limiter
+from app.services import ai_analyst, alerts, audit
+from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token, verify_csrf_token
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -104,6 +105,42 @@ def verify_audit_chain(
             "total_rows": total_rows,
             "first_broken_id": first_broken_id,
             "latest_hash": latest_hash,
+            "error": None,
+        },
+    )
+
+
+@router.post("/audit/analyze", response_class=HTMLResponse)
+@limiter.limit("5/minute")
+def analyze_audit(
+    request: Request,
+    csrf_token: str = Form(""),
+    user: User = Depends(get_current_user),
+    db: DBSession = Depends(get_db),
+):
+    raw_session = request.cookies.get(SESSION_COOKIE_NAME)
+    if not verify_csrf_token(csrf_token, raw_session):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
+
+    stmt = select(AuditLog).order_by(AuditLog.id.desc()).limit(100)
+    if user.role != UserRole.admin:
+        owned_doc_ids = select(Document.id).where(Document.owner_id == user.id)
+        stmt = stmt.where(AuditLog.document_id.in_(owned_doc_ids))
+
+    entries = db.scalars(stmt).all()
+    suspicious_alerts = alerts.detect_suspicious_activity(entries)
+    ai_summary = ai_analyst.analyze_audit_metadata(entries)
+
+    return templates.TemplateResponse(
+        request,
+        "audit.html",
+        {
+            "user": user,
+            "csrf_token": _csrf_for(request),
+            "entries": entries,
+            "suspicious_alerts": suspicious_alerts,
+            "ai_summary": ai_summary,
+            "filters": {"document_id": "", "action": "", "date_from": "", "date_to": ""},
             "error": None,
         },
     )

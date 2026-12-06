@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     session_expire_hours: int = 24
     environment: str = "production"
+    anthropic_api_key: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

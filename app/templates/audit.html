@@ -4,6 +4,10 @@
 <div style="display: flex; justify-content: space-between; align-items: center;">
   <h2>Audit Log</h2>
   <div>
+    <form method="post" action="/audit/analyze" style="display: inline; margin: 0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="outline" style="padding: 0.35rem 0.75rem;">Analyze with AI</button>
+    </form>
     {% if suspicious_alerts %}
       <mark style="background: var(--pico-del-color); color: white; padding: 0.25rem 0.6rem; border-radius: 4px;">
         Suspicious Activity ({{ suspicious_alerts | length }})
@@ -23,6 +27,13 @@
       <li>{{ alert }}</li>
     {% endfor %}
   </ul>
+</article>
+{% endif %}
+
+{% if ai_summary %}
+<article style="border-left: 4px solid var(--pico-primary);">
+  <strong>AI Audit Analyst (Advisory Only):</strong>
+  <p style="white-space: pre-wrap; margin-bottom: 0;">{{ ai_summary }}</p>
 </article>
 {% endif %}
 
