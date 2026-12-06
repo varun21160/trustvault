@@ -225,6 +225,9 @@ def download_document(
     db: DBSession = Depends(get_db),
 ):
     doc, _ = require_access(db, user, document_id, "download", ip=_client_ip(request))
+    file_bytes = doc.data or b""
+    file_name = doc.original_name
+    file_type = doc.content_type
     audit.record(
         db,
         actor_id=user.id,
@@ -236,10 +239,10 @@ def download_document(
     db.commit()
 
     return Response(
-        content=doc.data,
-        media_type=doc.content_type,
+        content=file_bytes,
+        media_type=file_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{doc.original_name}"',
+            "Content-Disposition": f'attachment; filename="{file_name}"',
             "X-Content-Type-Options": "nosniff",
         },
     )
