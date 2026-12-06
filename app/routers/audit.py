@@ -1,0 +1,104 @@
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.orm import Session as DBSession
+
+from app.database import get_db
+from app.deps import get_current_user, require_admin
+from app.models.audit_log import AuditLog
+from app.models.document import Document
+from app.models.user import User, UserRole
+from app.services import audit
+from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token
+
+router = APIRouter()
+templates = Jinja2Templates(directory="app/templates")
+
+
+def _csrf_for(request: Request) -> str:
+    return generate_csrf_token(request.cookies.get(SESSION_COOKIE_NAME, ""))
+
+
+@router.get("/audit", response_class=HTMLResponse)
+def view_audit_log(
+    request: Request,
+    document_id: str | None = None,
+    action: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    user: User = Depends(get_current_user),
+    db: DBSession = Depends(get_db),
+):
+    stmt = select(AuditLog).order_by(AuditLog.id.desc()).limit(200)
+
+    if user.role != UserRole.admin:
+        # Non-admins may only see audit rows for documents they own.
+        owned_doc_ids = select(Document.id).where(Document.owner_id == user.id)
+        stmt = stmt.where(AuditLog.document_id.in_(owned_doc_ids))
+
+    if document_id:
+        try:
+            doc_uuid = uuid.UUID(document_id.strip())
+            stmt = stmt.where(AuditLog.document_id == doc_uuid)
+        except ValueError:
+            stmt = stmt.where(False)
+
+    if action:
+        stmt = stmt.where(AuditLog.action == action.strip())
+
+    if date_from:
+        try:
+            dt_from = datetime.fromisoformat(date_from).replace(tzinfo=timezone.utc)
+            stmt = stmt.where(AuditLog.ts >= dt_from)
+        except ValueError:
+            pass
+
+    if date_to:
+        try:
+            dt_to = datetime.fromisoformat(date_to).replace(tzinfo=timezone.utc)
+            stmt = stmt.where(AuditLog.ts <= dt_to)
+        except ValueError:
+            pass
+
+    entries = db.scalars(stmt).all()
+    return templates.TemplateResponse(
+        request,
+        "audit.html",
+        {
+            "user": user,
+            "csrf_token": _csrf_for(request),
+            "entries": entries,
+            "filters": {
+                "document_id": document_id or "",
+                "action": action or "",
+                "date_from": date_from or "",
+                "date_to": date_to or "",
+            },
+            "error": None,
+        },
+    )
+
+
+@router.get("/audit/verify", response_class=HTMLResponse)
+def verify_audit_chain(
+    request: Request,
+    user: User = Depends(require_admin),
+    db: DBSession = Depends(get_db),
+):
+    is_valid, total_rows, first_broken_id = audit.verify_chain(db)
+    return templates.TemplateResponse(
+        request,
+        "audit_verify.html",
+        {
+            "user": user,
+            "csrf_token": _csrf_for(request),
+            "is_valid": is_valid,
+            "total_rows": total_rows,
+            "first_broken_id": first_broken_id,
+            "error": None,
+        },
+    )

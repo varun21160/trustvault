@@ -6,7 +6,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.deps import get_optional_user
 from app.models.user import User
-from app.routers import auth, documents
+from app.routers import audit as audit_router, auth, documents
 from app.security import SecurityHeadersMiddleware, limiter
 from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token
 
@@ -17,6 +17,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(auth.router)
 app.include_router(documents.router)
+app.include_router(audit_router.router)
 
 templates = Jinja2Templates(directory="app/templates")
 

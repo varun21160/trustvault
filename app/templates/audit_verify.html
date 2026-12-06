@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Verify Audit Chain — TrustVault{% endblock %}
+{% block content %}
+<article>
+  <h2>Audit Chain Verification</h2>
+  <p>Total entries checked: <strong>{{ total_rows }}</strong></p>
+  {% if is_valid %}
+    <p style="color: var(--pico-ins-color);"><strong>VALID:</strong> All hash-chain links match.</p>
+  {% else %}
+    <p style="color: var(--pico-del-color);"><strong>BROKEN:</strong> First broken link at audit_log ID <code>{{ first_broken_id }}</code>.</p>
+  {% endif %}
+  <a href="/audit" role="button" class="secondary">Back to Audit Log</a>
+</article>
+{% endblock %}

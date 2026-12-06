@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Audit Log — TrustVault{% endblock %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center;">
+  <h2>Audit Log</h2>
+  {% if user.role.value == "admin" %}
+    <a href="/audit/verify" role="button" class="secondary">Verify Hash Chain</a>
+  {% endif %}
+</div>
+
+<form method="get" action="/audit" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+  <input type="text" name="document_id" placeholder="Document UUID" value="{{ filters.document_id }}" style="flex: 2;">
+  <input type="text" name="action" placeholder="Action (e.g. download)" value="{{ filters.action }}" style="flex: 1;">
+  <input type="date" name="date_from" value="{{ filters.date_from }}" style="flex: 1;">
+  <input type="date" name="date_to" value="{{ filters.date_to }}" style="flex: 1;">
+  <button type="submit" style="flex: 0;">Filter</button>
+</form>
+
+{% if entries %}
+<figure>
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Timestamp (UTC)</th>
+      <th>Action</th>
+      <th>Outcome</th>
+      <th>Actor</th>
+      <th>Document</th>
+      <th>IP</th>
+      <th>Hash (prefix)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for e in entries %}
+    <tr>
+      <td>{{ e.id }}</td>
+      <td><small>{{ e.ts.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
+      <td><code>{{ e.action }}</code></td>
+      <td><mark>{{ e.outcome }}</mark></td>
+      <td><small>{{ e.actor_id or '—' }}</small></td>
+      <td><small>{{ e.document_id or '—' }}</small></td>
+      <td><small>{{ e.ip or '—' }}</small></td>
+      <td><code>{{ e.entry_hash[:12] }}...</code></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</figure>
+{% else %}
+<p>No audit entries found.</p>
+{% endif %}
+{% endblock %}
