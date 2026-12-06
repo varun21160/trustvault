@@ -3,10 +3,28 @@
 {% block content %}
 <div style="display: flex; justify-content: space-between; align-items: center;">
   <h2>Audit Log</h2>
-  {% if user.role.value == "admin" %}
-    <a href="/audit/verify" role="button" class="secondary">Verify Hash Chain</a>
-  {% endif %}
+  <div>
+    {% if suspicious_alerts %}
+      <mark style="background: var(--pico-del-color); color: white; padding: 0.25rem 0.6rem; border-radius: 4px;">
+        Suspicious Activity ({{ suspicious_alerts | length }})
+      </mark>
+    {% endif %}
+    {% if user.role.value == "admin" %}
+      <a href="/audit/verify" role="button" class="secondary">Verify Hash Chain</a>
+    {% endif %}
+  </div>
 </div>
+
+{% if suspicious_alerts %}
+<article style="border-left: 4px solid var(--pico-del-color);">
+  <strong>Rule-Based Alerts:</strong>
+  <ul style="margin-bottom: 0;">
+    {% for alert in suspicious_alerts %}
+      <li>{{ alert }}</li>
+    {% endfor %}
+  </ul>
+</article>
+{% endif %}
 
 <form method="get" action="/audit" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
   <input type="text" name="document_id" placeholder="Document UUID" value="{{ filters.document_id }}" style="flex: 2;">

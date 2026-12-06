@@ -12,7 +12,7 @@ from app.deps import get_current_user, require_admin
 from app.models.audit_log import AuditLog
 from app.models.document import Document
 from app.models.user import User, UserRole
-from app.services import audit
+from app.services import alerts, audit
 from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token
 
 router = APIRouter()
@@ -65,6 +65,7 @@ def view_audit_log(
             pass
 
     entries = db.scalars(stmt).all()
+    suspicious_alerts = alerts.detect_suspicious_activity(entries)
     return templates.TemplateResponse(
         request,
         "audit.html",
@@ -72,6 +73,8 @@ def view_audit_log(
             "user": user,
             "csrf_token": _csrf_for(request),
             "entries": entries,
+            "suspicious_alerts": suspicious_alerts,
+            "ai_summary": None,
             "filters": {
                 "document_id": document_id or "",
                 "action": action or "",
