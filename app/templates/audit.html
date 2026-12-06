@@ -55,6 +55,7 @@
       <th>Action</th>
       <th>Outcome</th>
       <th>Actor</th>
+      <th>Target</th>
       <th>Document</th>
       <th>IP</th>
       <th>Hash (prefix)</th>
@@ -67,7 +68,8 @@
       <td><small>{{ e.ts.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
       <td><code>{{ e.action }}</code></td>
       <td><mark>{{ e.outcome }}</mark></td>
-      <td><small>{{ e.actor_id or '—' }}</small></td>
+      <td><small>{{ user_emails.get(e.actor_id, e.actor_id) if e.actor_id else '—' }}</small></td>
+      <td><small>{{ user_emails.get(e.target_user_id, e.target_user_id) if e.target_user_id else '—' }}</small></td>
       <td><small>{{ e.document_id or '—' }}</small></td>
       <td><small>{{ e.ip or '—' }}</small></td>
       <td><code>{{ e.entry_hash[:12] }}...</code></td>

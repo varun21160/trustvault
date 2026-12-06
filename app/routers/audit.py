@@ -66,6 +66,14 @@ def view_audit_log(
             pass
 
     entries = db.scalars(stmt).all()
+    user_ids = {e.actor_id for e in entries if e.actor_id} | {
+        e.target_user_id for e in entries if e.target_user_id
+    }
+    user_emails: dict[uuid.UUID, str] = {}
+    if user_ids:
+        rows = db.execute(select(User.id, User.email).where(User.id.in_(user_ids))).all()
+        user_emails = {uid: email for uid, email in rows}
+
     suspicious_alerts = alerts.detect_suspicious_activity(entries)
     return templates.TemplateResponse(
         request,
@@ -74,6 +82,7 @@ def view_audit_log(
             "user": user,
             "csrf_token": _csrf_for(request),
             "entries": entries,
+            "user_emails": user_emails,
             "suspicious_alerts": suspicious_alerts,
             "ai_summary": None,
             "filters": {

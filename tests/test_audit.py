@@ -129,3 +129,27 @@ def test_audit_idor_and_admin_only_verify(client, db_session):
     r_verify = client.get("/audit/verify")
     assert r_verify.status_code == 200
     assert "VALID" in r_verify.text
+
+
+def test_audit_page_shows_emails_without_leaking_unrelated_users(client):
+    _signup(client, "unrelated_user@example.com")
+    up_csrf = extract_csrf(client.get("/documents/upload").text)
+    client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf},
+        files={"file": ("unrelated.txt", b"u", "text/plain")},
+    )
+
+    client.cookies.clear()
+    _signup(client, "viewer_owner@example.com")
+    up_csrf2 = extract_csrf(client.get("/documents/upload").text)
+    client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf2},
+        files={"file": ("mine.txt", b"m", "text/plain")},
+    )
+
+    r = client.get("/audit")
+    assert r.status_code == 200
+    assert "viewer_owner@example.com" in r.text
+    assert "unrelated_user@example.com" not in r.text
