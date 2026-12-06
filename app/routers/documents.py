@@ -362,6 +362,7 @@ def delete_document(
     doc, _ = require_access(db, user, document_id, "owner", ip=_client_ip(request))
     now = datetime.now(timezone.utc)
     doc.deleted_at = now
+    doc.data = None  # Wipe file bytes on delete
 
     active_grants = db.scalars(
         select(Grant).where(Grant.document_id == doc.id, Grant.revoked_at.is_(None))

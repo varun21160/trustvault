@@ -217,3 +217,21 @@ def test_access_denied_persisted_on_404(client, db_session):
         )
     )
     assert row is not None
+
+
+def test_delete_nulls_data_and_returns_404_to_owner(client, db_session):
+    _signup_and_login(client, "del_owner@example.com")
+    doc_id = _upload_txt(client, content=b"sensitive bytes")
+
+    csrf = extract_csrf(client.get(f"/documents/{doc_id}").text)
+    r = client.post(f"/documents/{doc_id}/delete", data={"csrf_token": csrf}, follow_redirects=False)
+    assert r.status_code == 303
+
+    # Owner gets 404 on deleted document
+    assert client.get(f"/documents/{doc_id}").status_code == 404
+    assert client.get(f"/documents/{doc_id}/download").status_code == 404
+
+    db_session.expire_all()
+    doc = db_session.scalar(select(Document).where(Document.id == doc_id))
+    assert doc.deleted_at is not None
+    assert doc.data is None
