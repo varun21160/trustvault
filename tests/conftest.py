@@ -1,4 +1,7 @@
+import os
 import re
+
+os.environ.setdefault("ENVIRONMENT", "test")
 
 import pytest
 from fastapi.testclient import TestClient

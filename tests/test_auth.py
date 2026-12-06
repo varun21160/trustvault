@@ -165,3 +165,14 @@ def test_cookie_flags_and_hashed_session_in_db(client, db_session):
             assert sess.token_hash != raw_token
     finally:
         settings.cookie_secure = False
+
+
+def test_production_rejects_insecure_default_secret_key():
+    import pytest
+
+    from app.config import DEV_SECRET_KEY, Settings
+
+    with pytest.raises(ValueError, match="SECRET_KEY"):
+        Settings(environment="production", secret_key=DEV_SECRET_KEY)
+    with pytest.raises(ValueError, match="SECRET_KEY"):
+        Settings(environment="production", secret_key="")
