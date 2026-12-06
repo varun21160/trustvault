@@ -20,6 +20,16 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 
+def _lookup_user_emails(db: DBSession, entries: list[AuditLog]) -> dict[uuid.UUID, str]:
+    user_ids = {e.actor_id for e in entries if e.actor_id} | {
+        e.target_user_id for e in entries if e.target_user_id
+    }
+    if not user_ids:
+        return {}
+    rows = db.execute(select(User.id, User.email).where(User.id.in_(user_ids))).all()
+    return {uid: email for uid, email in rows}
+
+
 def _csrf_for(request: Request) -> str:
     return generate_csrf_token(request.cookies.get(SESSION_COOKIE_NAME, ""))
 
@@ -66,14 +76,7 @@ def view_audit_log(
             pass
 
     entries = db.scalars(stmt).all()
-    user_ids = {e.actor_id for e in entries if e.actor_id} | {
-        e.target_user_id for e in entries if e.target_user_id
-    }
-    user_emails: dict[uuid.UUID, str] = {}
-    if user_ids:
-        rows = db.execute(select(User.id, User.email).where(User.id.in_(user_ids))).all()
-        user_emails = {uid: email for uid, email in rows}
-
+    user_emails = _lookup_user_emails(db, entries)
     suspicious_alerts = alerts.detect_suspicious_activity(entries)
     return templates.TemplateResponse(
         request,
@@ -137,6 +140,7 @@ def analyze_audit(
         stmt = stmt.where(AuditLog.document_id.in_(owned_doc_ids))
 
     entries = db.scalars(stmt).all()
+    user_emails = _lookup_user_emails(db, entries)
     suspicious_alerts = alerts.detect_suspicious_activity(entries)
     ai_summary = ai_analyst.analyze_audit_metadata(entries)
 
@@ -147,6 +151,7 @@ def analyze_audit(
             "user": user,
             "csrf_token": _csrf_for(request),
             "entries": entries,
+            "user_emails": user_emails,
             "suspicious_alerts": suspicious_alerts,
             "ai_summary": ai_summary,
             "filters": {"document_id": "", "action": "", "date_from": "", "date_to": ""},
