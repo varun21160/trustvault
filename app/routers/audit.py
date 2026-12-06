@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
@@ -20,7 +21,7 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 
-def _lookup_user_emails(db: DBSession, entries: list[AuditLog]) -> dict[uuid.UUID, str]:
+def _lookup_user_emails(db: DBSession, entries: Sequence[AuditLog]) -> dict[uuid.UUID, str]:
     user_ids = {e.actor_id for e in entries if e.actor_id} | {
         e.target_user_id for e in entries if e.target_user_id
     }
