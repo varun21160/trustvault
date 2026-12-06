@@ -176,3 +176,22 @@ def test_production_rejects_insecure_default_secret_key():
         Settings(environment="production", secret_key=DEV_SECRET_KEY)
     with pytest.raises(ValueError, match="SECRET_KEY"):
         Settings(environment="production", secret_key="")
+
+
+def test_csrf_token_bound_to_session(client):
+    csrf1 = extract_csrf(client.get("/signup").text)
+    client.post(
+        "/signup",
+        data={"email": "csrf_u1@example.com", "password": "strongpassword123", "csrf_token": csrf1},
+    )
+    u1_csrf = extract_csrf(client.get("/documents").text)
+
+    client.cookies.clear()
+    csrf2 = extract_csrf(client.get("/signup").text)
+    client.post(
+        "/signup",
+        data={"email": "csrf_u2@example.com", "password": "strongpassword123", "csrf_token": csrf2},
+    )
+    # Using u1's CSRF token while authenticated as u2 must fail with 403
+    r = client.post("/logout", data={"csrf_token": u1_csrf})
+    assert r.status_code == 403

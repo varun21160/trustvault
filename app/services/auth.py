@@ -78,9 +78,18 @@ def _csrf_serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(settings.secret_key, salt="trustvault-csrf")
 
 
+def _csrf_binding_mac(binding_value: str) -> str:
+    """Compute an HMAC-SHA256 of the session/CSRF binding so the DB token_hash is never exposed."""
+    return hmac.new(
+        settings.secret_key.encode("utf-8"),
+        binding_value.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def generate_csrf_token(binding_value: str) -> str:
     """Generate a signed CSRF token bound to the current session or anonymous CSRF cookie."""
-    return _csrf_serializer().dumps(hash_token(binding_value))
+    return _csrf_serializer().dumps(_csrf_binding_mac(binding_value))
 
 
 def verify_csrf_token(submitted_token: str | None, binding_value: str | None) -> bool:
@@ -88,8 +97,8 @@ def verify_csrf_token(submitted_token: str | None, binding_value: str | None) ->
     if not submitted_token or not binding_value:
         return False
     try:
-        bound_hash = _csrf_serializer().loads(submitted_token, max_age=CSRF_MAX_AGE_SECONDS)
+        bound_mac = _csrf_serializer().loads(submitted_token, max_age=CSRF_MAX_AGE_SECONDS)
     except (BadSignature, SignatureExpired):
         return False
-    expected_hash = hash_token(binding_value)
-    return hmac.compare_digest(str(bound_hash), expected_hash)
+    expected_mac = _csrf_binding_mac(binding_value)
+    return hmac.compare_digest(str(bound_mac), expected_mac)
