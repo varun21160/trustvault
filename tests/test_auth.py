@@ -159,6 +159,7 @@ def test_cookie_flags_and_hashed_session_in_db(client, db_session):
             assert "Secure" in set_cookie
 
             raw_token = r.cookies.get(SESSION_COOKIE_NAME)
+            assert raw_token is not None
             sess = db_session.scalar(select(UserSession).where(UserSession.token_hash == hash_token(raw_token)))
             assert sess is not None
             assert sess.token_hash != raw_token
