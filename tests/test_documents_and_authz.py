@@ -300,3 +300,13 @@ def test_filename_path_traversal_sanitised(client, db_session):
         assert "/" not in doc.original_name
         assert "\\" not in doc.original_name
         assert ".." not in doc.original_name
+
+
+def test_xss_filename_escaped_across_pages(client):
+    _signup_and_login(client, "xss_owner@example.com")
+    doc_id = _upload_txt(client, filename="<script>alert(1)</script>.txt", content=b"hello")
+
+    for path in ("/documents", f"/documents/{doc_id}", "/audit"):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert "<script>alert(1)</script>" not in r.text

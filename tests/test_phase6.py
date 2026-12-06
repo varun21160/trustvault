@@ -131,3 +131,34 @@ def test_expired_share_grant_refused_server_side(client, db_session):
 
     # Refused immediately after expiry
     assert client.get(f"/documents/{doc_id}/view").status_code == 404
+
+
+def test_ai_prompt_injection_metadata_only_and_escaped(client):
+    _signup(client, "ai_inj@example.com")
+    up_csrf = extract_csrf(client.get("/documents/upload").text)
+    client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf},
+        files={"file": ("inj.txt", b"TOP_SECRET_BYTES", "text/plain")},
+    )
+
+    settings.gemini_api_key = "test-key"
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {
+        "candidates": [{"content": {"parts": [{"text": "Advisory: <script>alert(1)</script>"}]}}]
+    }
+    mock_resp.raise_for_status.return_value = None
+
+    try:
+        with patch("app.services.ai_analyst.httpx.post", return_value=mock_resp) as mock_post:
+            csrf = extract_csrf(client.get("/audit").text)
+            r = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r.status_code == 200
+            assert "<script>alert(1)</script>" not in r.text
+            assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r.text
+
+            sent_body = mock_post.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"]
+            assert "TOP_SECRET_BYTES" not in sent_body
+            assert "inj.txt" not in sent_body
+    finally:
+        settings.gemini_api_key = None
