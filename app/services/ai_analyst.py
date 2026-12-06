@@ -5,16 +5,14 @@ import httpx
 from app.config import settings
 from app.models.audit_log import AuditLog
 
-ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
-
 
 def analyze_audit_metadata(entries: list[AuditLog]) -> str:
     """
-    Send ONLY audit metadata (never file contents or filenames) to Claude
+    Send ONLY audit metadata (never file contents or filenames) to the Google Gemini API
     and return a plain-language advisory summary. Never makes access decisions.
     """
-    if not settings.anthropic_api_key:
-        return "AI Audit Analyst is not configured (missing ANTHROPIC_API_KEY)."
+    if not settings.gemini_api_key:
+        return "AI Audit Analyst is not configured (missing GEMINI_API_KEY)."
 
     if not entries:
         return "No audit entries available to analyze."
@@ -38,23 +36,23 @@ def analyze_audit_metadata(entries: list[AuditLog]) -> str:
         + json.dumps(metadata)
     )
 
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+
     try:
         resp = httpx.post(
-            ANTHROPIC_URL,
+            url,
             headers={
-                "x-api-key": settings.anthropic_api_key,
-                "anthropic-version": "2023-06-01",
+                "x-goog-api-key": settings.gemini_api_key,
                 "content-type": "application/json",
             },
             json={
-                "model": "claude-3-5-haiku-latest",
-                "max_tokens": 400,
-                "messages": [{"role": "user", "content": prompt}],
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"maxOutputTokens": 400},
             },
             timeout=10.0,
         )
         resp.raise_for_status()
         data = resp.json()
-        return data["content"][0]["text"]
+        return data["candidates"][0]["content"]["parts"][0]["text"]
     except Exception:
         return "AI Audit Analyst is temporarily unavailable. Please rely on the rule-based alerts above."

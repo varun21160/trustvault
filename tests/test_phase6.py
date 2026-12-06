@@ -53,9 +53,11 @@ def test_ai_audit_analyst_mocked_metadata_only_and_idor(client):
         files={"file": ("secret_filename.txt", b"TOP_SECRET_CONTENT", "text/plain")},
     )
 
-    settings.anthropic_api_key = "test-key"
+    settings.gemini_api_key = "test-key"
     mock_resp = MagicMock()
-    mock_resp.json.return_value = {"content": [{"text": "Summary: <script>alert(1)</script> normal activity."}]}
+    mock_resp.json.return_value = {
+        "candidates": [{"content": {"parts": [{"text": "Summary: <script>alert(1)</script> normal activity."}]}}]
+    }
     mock_resp.raise_for_status.return_value = None
 
     try:
@@ -68,18 +70,18 @@ def test_ai_audit_analyst_mocked_metadata_only_and_idor(client):
             assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r.text
 
             # Verify ONLY metadata was sent (never file contents or filename)
-            sent_body = mock_post.call_args.kwargs["json"]["messages"][0]["content"]
+            sent_body = mock_post.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"]
             assert "TOP_SECRET_CONTENT" not in sent_body
             assert "secret_filename.txt" not in sent_body
 
-        # Graceful fallback on API failure
+        # Graceful fallback on Gemini API failure
         with patch("app.services.ai_analyst.httpx.post", side_effect=RuntimeError("timeout")):
             csrf = extract_csrf(client.get("/audit").text)
             r_fail = client.post("/audit/analyze", data={"csrf_token": csrf})
             assert r_fail.status_code == 200
             assert "temporarily unavailable" in r_fail.text
     finally:
-        settings.anthropic_api_key = None
+        settings.gemini_api_key = None
 
 
 def test_expired_share_grant_refused_server_side(client, db_session):

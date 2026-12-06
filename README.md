@@ -61,3 +61,5 @@ TEST_DATABASE_URL="postgresql+psycopg://trustvault_app:PASSWORD@HOST/DB" pytest 
      - `DATABASE_URL`: `postgresql+psycopg://trustvault_app:<STRONG_PASSWORD>@<NEON_HOST>/<DB>?sslmode=require`
      - `SECRET_KEY`: 32+ char random string (`python -c "import secrets; print(secrets.token_urlsafe(32))"`)
      - `COOKIE_SECURE`: `true`
+     - `GEMINI_API_KEY`: (optional) Google Gemini API key for the AI Audit Analyst
+     - `GEMINI_MODEL`: (optional, default `gemini-2.0-flash`) Gemini model ID

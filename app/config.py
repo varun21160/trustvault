@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     session_expire_hours: int = 24
     environment: str = "production"
-    anthropic_api_key: str | None = None
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.0-flash"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
