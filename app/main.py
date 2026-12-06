@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -10,6 +12,7 @@ from app.routers import audit as audit_router, auth, documents
 from app.security import SecurityHeadersMiddleware, limiter
 from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token
 
+logger = logging.getLogger(__name__)
 app = FastAPI(title="TrustVault", docs_url=None, redoc_url=None)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -40,6 +43,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
     return templates.TemplateResponse(
         request,
         "error.html",
