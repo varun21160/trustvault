@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
 from app.deps import get_current_user
 from app.models.document import Document
-from app.models.grant import Grant
+from app.models.grant import Grant, GrantLevel
 from app.models.user import User
 from app.services import audit
 from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token, verify_csrf_token
@@ -239,3 +240,142 @@ def download_document(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.post("/documents/{document_id}/share")
+def share_document(
+    document_id: uuid.UUID,
+    request: Request,
+    email: str = Form(...),
+    level: str = Form(...),
+    csrf_token: str = Form(""),
+    user: User = Depends(get_current_user),
+    db: DBSession = Depends(get_db),
+):
+    raw_session = request.cookies.get(SESSION_COOKIE_NAME)
+    if not verify_csrf_token(csrf_token, raw_session):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
+
+    doc, _ = require_access(db, user, document_id, "owner", ip=_client_ip(request))
+
+    if level not in ("view", "download"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid permission level")
+    grant_level = GrantLevel(level)
+
+    target = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if target is None or target.id == doc.owner_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot share with that user")
+
+    existing = db.scalar(
+        select(Grant).where(
+            Grant.document_id == doc.id,
+            Grant.user_id == target.id,
+            Grant.revoked_at.is_(None),
+        )
+    )
+    if existing is not None:
+        old_level = existing.level.value
+        existing.level = grant_level
+        audit.record(
+            db,
+            actor_id=user.id,
+            action="change_permission",
+            document_id=doc.id,
+            target_user_id=target.id,
+            ip=_client_ip(request),
+            outcome="success",
+            details={"old_level": old_level, "new_level": grant_level.value},
+        )
+    else:
+        db.add(
+            Grant(
+                document_id=doc.id,
+                user_id=target.id,
+                level=grant_level,
+                granted_by=user.id,
+            )
+        )
+        audit.record(
+            db,
+            actor_id=user.id,
+            action="share",
+            document_id=doc.id,
+            target_user_id=target.id,
+            ip=_client_ip(request),
+            outcome="success",
+            details={"level": grant_level.value},
+        )
+    db.commit()
+    return RedirectResponse(url=f"/documents/{doc.id}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/documents/{document_id}/revoke")
+def revoke_document(
+    document_id: uuid.UUID,
+    request: Request,
+    target_user_id: uuid.UUID = Form(...),
+    csrf_token: str = Form(""),
+    user: User = Depends(get_current_user),
+    db: DBSession = Depends(get_db),
+):
+    raw_session = request.cookies.get(SESSION_COOKIE_NAME)
+    if not verify_csrf_token(csrf_token, raw_session):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
+
+    doc, _ = require_access(db, user, document_id, "owner", ip=_client_ip(request))
+
+    grant = db.scalar(
+        select(Grant).where(
+            Grant.document_id == doc.id,
+            Grant.user_id == target_user_id,
+            Grant.revoked_at.is_(None),
+        )
+    )
+    if grant is not None:
+        grant.revoked_at = datetime.now(timezone.utc)
+        audit.record(
+            db,
+            actor_id=user.id,
+            action="revoke",
+            document_id=doc.id,
+            target_user_id=target_user_id,
+            ip=_client_ip(request),
+            outcome="success",
+        )
+        db.commit()
+
+    return RedirectResponse(url=f"/documents/{doc.id}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/documents/{document_id}/delete")
+def delete_document(
+    document_id: uuid.UUID,
+    request: Request,
+    csrf_token: str = Form(""),
+    user: User = Depends(get_current_user),
+    db: DBSession = Depends(get_db),
+):
+    raw_session = request.cookies.get(SESSION_COOKIE_NAME)
+    if not verify_csrf_token(csrf_token, raw_session):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
+
+    doc, _ = require_access(db, user, document_id, "owner", ip=_client_ip(request))
+    now = datetime.now(timezone.utc)
+    doc.deleted_at = now
+
+    active_grants = db.scalars(
+        select(Grant).where(Grant.document_id == doc.id, Grant.revoked_at.is_(None))
+    ).all()
+    for g in active_grants:
+        g.revoked_at = now
+
+    audit.record(
+        db,
+        actor_id=user.id,
+        action="delete",
+        document_id=doc.id,
+        ip=_client_ip(request),
+        outcome="success",
+    )
+    db.commit()
+    return RedirectResponse(url="/documents", status_code=status.HTTP_303_SEE_OTHER)
