@@ -1,9 +1,12 @@
 import json
+import logging
 
 import httpx
 
 from app.config import settings
 from app.models.audit_log import AuditLog
+
+logger = logging.getLogger(__name__)
 
 
 def analyze_audit_metadata(entries: list[AuditLog]) -> str:
@@ -54,5 +57,14 @@ def analyze_audit_metadata(entries: list[AuditLog]) -> str:
         resp.raise_for_status()
         data = resp.json()
         return data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
+    except Exception as exc:
+        status_code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        raw_detail = exc.response.text[:200] if isinstance(exc, httpx.HTTPStatusError) else str(exc)[:200]
+        safe_detail = raw_detail.replace(settings.gemini_api_key, "[REDACTED]") if settings.gemini_api_key else raw_detail
+        logger.warning(
+            "Gemini API call failed: type=%s status=%s detail=%s",
+            type(exc).__name__,
+            status_code,
+            safe_detail,
+        )
         return "AI Audit Analyst is temporarily unavailable. Please rely on the rule-based alerts above."

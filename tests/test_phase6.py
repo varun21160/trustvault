@@ -44,7 +44,7 @@ def test_rule_based_suspicious_activity_badge(client):
     assert "Suspicious Activity" in r_audit.text
 
 
-def test_ai_audit_analyst_mocked_metadata_only_and_idor(client):
+def test_ai_audit_analyst_mocked_metadata_only_and_idor(client, caplog):
     _signup(client, "ai_alice@example.com")
     up_csrf = extract_csrf(client.get("/documents/upload").text)
     client.post(
@@ -74,12 +74,26 @@ def test_ai_audit_analyst_mocked_metadata_only_and_idor(client):
             assert "TOP_SECRET_CONTENT" not in sent_body
             assert "secret_filename.txt" not in sent_body
 
-        # Graceful fallback on Gemini API failure
-        with patch("app.services.ai_analyst.httpx.post", side_effect=RuntimeError("timeout")):
+        # Graceful fallback on Gemini API failure + safe logging (no key leaked)
+        import httpx
+
+        err_resp = httpx.Response(
+            status_code=403,
+            text="API key not valid. Please pass a valid API key.",
+            request=httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"),
+        )
+        caplog.clear()
+        with patch(
+            "app.services.ai_analyst.httpx.post",
+            side_effect=httpx.HTTPStatusError("403 Forbidden", request=err_resp.request, response=err_resp),
+        ):
             csrf = extract_csrf(client.get("/audit").text)
             r_fail = client.post("/audit/analyze", data={"csrf_token": csrf})
             assert r_fail.status_code == 200
             assert "temporarily unavailable" in r_fail.text
+            assert "HTTPStatusError" in caplog.text
+            assert "status=403" in caplog.text
+            assert "test-key" not in caplog.text
     finally:
         settings.gemini_api_key = None
 
