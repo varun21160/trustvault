@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import false, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.database import get_db
@@ -57,7 +57,7 @@ def view_audit_log(
             doc_uuid = uuid.UUID(document_id.strip())
             stmt = stmt.where(AuditLog.document_id == doc_uuid)
         except ValueError:
-            stmt = stmt.where(False)
+            stmt = stmt.where(false())
 
     if action:
         stmt = stmt.where(AuditLog.action == action.strip())
