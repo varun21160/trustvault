@@ -4,7 +4,7 @@ import re
 
 MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 
-INLINE_VIEWABLE_TYPES = frozenset({"application/pdf", "image/png", "image/jpeg", "text/plain"})
+INLINE_VIEWABLE_TYPES = frozenset({"image/png", "image/jpeg", "text/plain"})
 
 
 def detect_allowed_content_type(data: bytes) -> str | None:

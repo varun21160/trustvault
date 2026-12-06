@@ -204,13 +204,16 @@ def view_document(
     db.commit()
 
     disposition = "inline" if doc.content_type in INLINE_VIEWABLE_TYPES else "attachment"
+    headers = {
+        "Content-Disposition": f'{disposition}; filename="{doc.original_name}"',
+        "X-Content-Type-Options": "nosniff",
+    }
+    if disposition == "inline":
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'"
     return Response(
-        content=doc.data,
+        content=doc.data or b"",
         media_type=doc.content_type,
-        headers={
-            "Content-Disposition": f'{disposition}; filename="{doc.original_name}"',
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=headers,
     )
 
 
