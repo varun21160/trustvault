@@ -4,6 +4,7 @@
 <article>
   <h2>Audit Chain Verification</h2>
   <p>Total entries checked: <strong>{{ total_rows }}</strong></p>
+  <p>Latest <code>entry_hash</code>: <code>{{ latest_hash }}</code></p>
   {% if is_valid %}
     <p style="color: var(--pico-ins-color);"><strong>VALID:</strong> All hash-chain links match.</p>
   {% else %}

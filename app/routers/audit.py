@@ -90,6 +90,7 @@ def verify_audit_chain(
     db: DBSession = Depends(get_db),
 ):
     is_valid, total_rows, first_broken_id = audit.verify_chain(db)
+    latest_hash = db.scalar(select(AuditLog.entry_hash).order_by(AuditLog.id.desc()).limit(1)) or audit.GENESIS_HASH
     return templates.TemplateResponse(
         request,
         "audit_verify.html",
@@ -99,6 +100,7 @@ def verify_audit_chain(
             "is_valid": is_valid,
             "total_rows": total_rows,
             "first_broken_id": first_broken_id,
+            "latest_hash": latest_hash,
             "error": None,
         },
     )
