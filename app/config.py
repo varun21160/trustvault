@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     session_expire_hours: int = 24
     environment: str = "production"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.8-flash"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
