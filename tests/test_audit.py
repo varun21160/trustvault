@@ -114,7 +114,7 @@ def test_audit_idor_and_admin_only_verify(client, db_session):
     # Bob cannot see Alice's document in /audit
     r_audit = client.get(f"/audit?document_id={alice_doc_id}")
     assert r_audit.status_code == 200
-    assert alice_doc_id not in r_audit.text
+    assert "No audit entries found." in r_audit.text
 
     # Non-admin cannot access /audit/verify
     assert client.get("/audit/verify").status_code == 403
