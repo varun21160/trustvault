@@ -57,7 +57,7 @@ def test_postgres_parallel_audit_inserts_keep_chain_valid():
     db = SessionLocal()
     try:
         is_valid, total, broken_id = audit.verify_chain(db)
-        assert is_valid is True
+        assert is_valid is True, f"Chain broken at id={broken_id} (total={total})"
         assert total >= 16
         assert broken_id is None
     finally:
