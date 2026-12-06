@@ -1,10 +1,11 @@
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import timedelta
 
 from app.models.audit_log import AuditLog
 
 
-def detect_suspicious_activity(entries: list[AuditLog]) -> list[str]:
+def detect_suspicious_activity(entries: Sequence[AuditLog]) -> list[str]:
     """
     Deterministic, rule-based suspicious activity detection.
     Returns human-readable alert strings. Never makes access decisions.

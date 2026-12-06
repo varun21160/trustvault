@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 import json
 import logging
 
@@ -9,7 +10,7 @@ from app.models.audit_log import AuditLog
 logger = logging.getLogger(__name__)
 
 
-def analyze_audit_metadata(entries: list[AuditLog]) -> str:
+def analyze_audit_metadata(entries: Sequence[AuditLog]) -> str:
     """
     Send ONLY audit metadata (never file contents or filenames) to the Google Gemini API
     and return a plain-language advisory summary. Never makes access decisions.
