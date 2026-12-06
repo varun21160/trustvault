@@ -196,3 +196,24 @@ def test_upload_rejects_disallowed_magic_bytes_and_oversized(client):
         files={"file": ("big.txt", b"a" * (5 * 1024 * 1024 + 1), "text/plain")},
     )
     assert r_big.status_code == 400
+
+
+def test_access_denied_persisted_on_404(client, db_session):
+    _signup_and_login(client, "owner_persist@example.com")
+    doc_id = _upload_txt(client)
+
+    client.cookies.clear()
+    _signup_and_login(client, "attacker_persist@example.com")
+    r = client.get(f"/documents/{doc_id}/download")
+    assert r.status_code == 404
+
+    # Verify in a fresh query that access_denied was committed despite 404
+    db_session.expire_all()
+    row = db_session.scalar(
+        select(AuditLog).where(
+            AuditLog.action == "access_denied",
+            AuditLog.document_id == doc_id,
+            AuditLog.outcome == "denied",
+        )
+    )
+    assert row is not None
