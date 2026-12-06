@@ -290,3 +290,13 @@ def test_admin_can_share_revoke_and_delete_via_require_access(client, db_session
         ).status_code
         == 303
     )
+
+
+def test_filename_path_traversal_sanitised(client, db_session):
+    _signup_and_login(client, "traversal@example.com")
+    for bad_name in ("../../etc/passwd", "..\\..\\evil.txt"):
+        doc_id = _upload_txt(client, filename=bad_name, content=b"safe")
+        doc = db_session.scalar(select(Document).where(Document.id == doc_id))
+        assert "/" not in doc.original_name
+        assert "\\" not in doc.original_name
+        assert ".." not in doc.original_name
