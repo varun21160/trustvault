@@ -310,3 +310,15 @@ def test_xss_filename_escaped_across_pages(client):
         r = client.get(path)
         assert r.status_code == 200
         assert "<script>alert(1)</script>" not in r.text
+
+
+def test_upload_rejects_large_content_length_with_413(client):
+    _signup_and_login(client, "cl413@example.com")
+    csrf = extract_csrf(client.get("/documents/upload").text)
+    r = client.post(
+        "/documents/upload",
+        data={"csrf_token": csrf},
+        files={"file": ("small.txt", b"ok", "text/plain")},
+        headers={"Content-Length": str(6 * 1024 * 1024)},
+    )
+    assert r.status_code == 413

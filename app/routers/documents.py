@@ -96,6 +96,17 @@ async def upload_submit(
     user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > MAX_FILE_SIZE_BYTES + 65536:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="File exceeds the 5 MB limit.",
+                )
+        except ValueError:
+            pass
+
     raw_session = request.cookies.get(SESSION_COOKIE_NAME)
     if not verify_csrf_token(csrf_token, raw_session):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
