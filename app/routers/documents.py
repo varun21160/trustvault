@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.database import get_db
 from app.deps import get_current_user
+from app.models.audit_log import AuditLog
 from app.models.document import Document
 from app.models.grant import Grant, GrantLevel
 from app.models.user import User
@@ -175,6 +176,8 @@ def document_detail(
 ):
     doc, access_level = require_access(db, user, document_id, "view", ip=_client_ip(request))
     active_grants = []
+    doc_history = []
+    actor_emails: dict[uuid.UUID, str] = {}
     if access_level == "owner":
         rows = db.execute(
             select(Grant, User.email)
@@ -183,6 +186,17 @@ def document_detail(
             .order_by(Grant.created_at.desc())
         ).all()
         active_grants = [{"grant": g, "email": email} for g, email in rows]
+
+        doc_history = db.scalars(
+            select(AuditLog)
+            .where(AuditLog.document_id == doc.id)
+            .order_by(AuditLog.id.desc())
+            .limit(50)
+        ).all()
+        actor_ids = {e.actor_id for e in doc_history if e.actor_id}
+        if actor_ids:
+            u_rows = db.execute(select(User.id, User.email).where(User.id.in_(actor_ids))).all()
+            actor_emails = {uid: email for uid, email in u_rows}
 
     return templates.TemplateResponse(
         request,
@@ -193,6 +207,8 @@ def document_detail(
             "doc": doc,
             "access_level": access_level,
             "grants": active_grants,
+            "doc_history": doc_history,
+            "actor_emails": actor_emails,
             "error": None,
         },
     )

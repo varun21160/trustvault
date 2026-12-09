@@ -62,6 +62,34 @@
 </article>
 
 <article>
+  <h3>Access History (Last 50)</h3>
+  {% if doc_history %}
+  <table>
+    <thead>
+      <tr>
+        <th>Time (UTC)</th>
+        <th>Actor</th>
+        <th>Action</th>
+        <th>Outcome</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in doc_history %}
+      <tr>
+        <td><small>{{ e.ts.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
+        <td><small>{{ actor_emails.get(e.actor_id, e.actor_id) if e.actor_id else '—' }}</small></td>
+        <td><code>{{ e.action }}</code></td>
+        <td><mark>{{ e.outcome }}</mark></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p><small>No access history yet.</small></p>
+  {% endif %}
+</article>
+
+<article>
   <h3>Danger Zone</h3>
   <form method="post" action="/documents/{{ doc.id }}/delete" style="margin: 0;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

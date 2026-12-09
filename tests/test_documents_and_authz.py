@@ -376,3 +376,41 @@ def test_document_integrity_check_refuses_tampered_bytes(client, db_session):
         )
     )
     assert row is not None
+
+
+def test_per_document_access_history_owner_only(client):
+    _signup_and_login(client, "hist_owner@example.com")
+    doc_id = _upload_txt(client, content=b"history-test")
+    owner_cookie = client.cookies.get(SESSION_COOKIE_NAME)
+
+    client.cookies.clear()
+    _signup_and_login(client, "hist_viewer@example.com")
+    viewer_cookie = client.cookies.get(SESSION_COOKIE_NAME)
+
+    client.cookies.clear()
+    _signup_and_login(client, "hist_stranger@example.com")
+    stranger_cookie = client.cookies.get(SESSION_COOKIE_NAME)
+
+    # Owner shares with viewer
+    client.cookies.set(SESSION_COOKIE_NAME, owner_cookie)
+    csrf = extract_csrf(client.get(f"/documents/{doc_id}").text)
+    client.post(
+        f"/documents/{doc_id}/share",
+        data={"email": "hist_viewer@example.com", "level": "view", "csrf_token": csrf},
+    )
+
+    # Owner sees Access History
+    r_owner = client.get(f"/documents/{doc_id}")
+    assert r_owner.status_code == 200
+    assert "Access History (Last 50)" in r_owner.text
+    assert "hist_owner@example.com" in r_owner.text
+
+    # Viewer does NOT see Access History
+    client.cookies.set(SESSION_COOKIE_NAME, viewer_cookie)
+    r_viewer = client.get(f"/documents/{doc_id}")
+    assert r_viewer.status_code == 200
+    assert "Access History (Last 50)" not in r_viewer.text
+
+    # Stranger gets 404
+    client.cookies.set(SESSION_COOKIE_NAME, stranger_cookie)
+    assert client.get(f"/documents/{doc_id}").status_code == 404
