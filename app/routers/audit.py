@@ -1,9 +1,10 @@
+import json
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session as DBSession
@@ -157,5 +158,50 @@ def analyze_audit(
             "ai_summary": ai_summary,
             "filters": {"document_id": "", "action": "", "date_from": "", "date_to": ""},
             "error": None,
+        },
+    )
+
+
+@router.get("/audit/export")
+def export_audit_log(
+    request: Request,
+    user: User = Depends(require_admin),
+    db: DBSession = Depends(get_db),
+):
+    ip = request.client.host if request.client else None
+    audit.record(db, actor_id=user.id, action="audit_export", ip=ip, outcome="success")
+    db.commit()
+
+    rows = db.scalars(select(AuditLog).order_by(AuditLog.id.asc())).all()
+    lines = []
+    latest_hash = audit.GENESIS_HASH
+    for row in rows:
+        ts_utc = row.ts.astimezone(timezone.utc) if row.ts.tzinfo else row.ts.replace(tzinfo=timezone.utc)
+        lines.append(
+            json.dumps(
+                {
+                    "id": row.id,
+                    "ts": ts_utc.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+                    "actor_id": str(row.actor_id) if row.actor_id else None,
+                    "action": row.action,
+                    "document_id": str(row.document_id) if row.document_id else None,
+                    "target_user_id": str(row.target_user_id) if row.target_user_id else None,
+                    "ip": row.ip,
+                    "outcome": row.outcome,
+                    "details": row.details,
+                    "prev_hash": row.prev_hash,
+                    "entry_hash": row.entry_hash,
+                }
+            )
+        )
+        latest_hash = row.entry_hash
+
+    lines.append(json.dumps({"summary": True, "row_count": len(rows), "latest_hash": latest_hash}))
+    return Response(
+        content="\n".join(lines) + "\n",
+        media_type="application/x-ndjson",
+        headers={
+            "Content-Disposition": 'attachment; filename="audit_export.jsonl"',
+            "Cache-Control": "no-store",
         },
     )

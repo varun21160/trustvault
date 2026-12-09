@@ -153,3 +153,44 @@ def test_audit_page_shows_emails_without_leaking_unrelated_users(client):
     assert r.status_code == 200
     assert "viewer_owner@example.com" in r.text
     assert "unrelated_user@example.com" not in r.text
+
+
+def test_offline_audit_export_and_verifier(client, db_session, tmp_path):
+    import json
+    from scripts.verify_audit_export import compute_entry_hash, verify_file
+
+    _signup(client, "exp_user@example.com")
+    # Non-admin refused on /audit/export
+    assert client.get("/audit/export").status_code == 403
+
+    admin = User(email="admin_exp@example.com", password_hash=hash_password("adminpass123"), role=UserRole.admin)
+    db_session.add(admin)
+    db_session.commit()
+
+    client.cookies.clear()
+    csrf = extract_csrf(client.get("/login").text)
+    client.post("/login", data={"email": "admin_exp@example.com", "password": "adminpass123", "csrf_token": csrf})
+
+    r = client.get("/audit/export")
+    assert r.status_code == 200
+    assert r.headers.get("cache-control") == "no-store"
+
+    export_file = tmp_path / "audit_export.jsonl"
+    export_file.write_text(r.text, encoding="utf-8")
+
+    ok, broken_id = verify_file(str(export_file))
+    assert ok is True
+    assert broken_id is None
+
+    # Tamper with first row's action -> verifier must fail on that row
+    lines = export_file.read_text(encoding="utf-8").splitlines()
+    first = json.loads(lines[0])
+    # Also confirm script hashing matches services/audit.py
+    assert compute_entry_hash(first) == first["entry_hash"]
+    first["action"] = "tampered"
+    lines[0] = json.dumps(first)
+    export_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    ok2, broken_id2 = verify_file(str(export_file))
+    assert ok2 is False
+    assert broken_id2 == first["id"]
