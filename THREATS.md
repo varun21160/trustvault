@@ -18,3 +18,14 @@
 | **AI prompt injection** | Crafting audit metadata to trick the Gemini AI Audit Analyst into overriding access or leaking data | AI Analyst receives only `ts`, `actor_id`, `action`, `outcome`, `document_id` (no file contents, filenames, or emails), is advisory-only, and output is HTML-escaped. | `test_ai_prompt_injection_metadata_only_and_escaped` |
 | **Expired shares** | Accessing a shared document after its `expires_at` timestamp has passed | `require_access()` checks `or_(Grant.expires_at.is_(None), Grant.expires_at > now)` on every request. | `test_expired_share_grant_refused_server_side` |
 | **Revoke-vs-download race** | Downloading a document concurrently while the owner revokes the grant | `download_document()` checks the grant via `require_access()` and reads `doc.data` inside the same DB transaction. *Sequential ordering tested; concurrent race not tested.* | `test_g2_revoke_is_immediate` |
+| **Document tampering at rest** | Modifying `documents.data` directly in the database | `view_document` and `download_document` recompute SHA-256 and compare with `doc.sha256` before serving, logging `integrity_failed` and returning a generic 500 on mismatch. | `test_document_integrity_check_refuses_tampered_bytes` |
+| **Audit export tampering** | Modifying an exported `audit_export.jsonl` file before presenting it | `scripts/verify_audit_export.py` independently recomputes the SHA-256 hash chain offline and flags the first broken row. | `test_offline_audit_export_and_verifier` |
+| **AI overload and failure** | Gemini API returning 429/503 overload or timing out | Retries once after 1.5s, tries `GEMINI_FALLBACK_MODEL` if configured, and falls back to a safe message while deterministic rule-based alerts still run. | `test_ai_analyst_retries_503_then_succeeds`, `test_ai_analyst_503_twice_uses_fallback_model`, `test_rule_based_suspicious_activity_badge` |
+
+## Known Gaps
+
+- Revoke-versus-download is tested sequentially, not under real concurrency.
+- No per-user rate limit on document routes.
+- Denied-access attempts each write an audit row, so a logged-in user could grow the log.
+- Login throttling is per IP only.
+- Free Render instances sleep, so the first request can take up to a minute.
