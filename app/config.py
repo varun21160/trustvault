@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     environment: str = "production"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
+    gemini_fallback_model: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

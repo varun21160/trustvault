@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
+import httpx
 from sqlalchemy import select
 
 from app.config import settings
@@ -197,3 +198,76 @@ def test_share_expiry_input_validation(client):
             follow_redirects=False,
         )
         assert res.status_code == 400
+
+
+def _http_err(status_code: int) -> httpx.HTTPStatusError:
+    req = httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/m:generateContent")
+    resp = httpx.Response(status_code=status_code, text=f"Error {status_code}", request=req)
+    return httpx.HTTPStatusError(f"{status_code}", request=req, response=resp)
+
+
+def test_ai_analyst_retries_503_then_succeeds(client):
+    _signup(client, "retry503@example.com")
+    settings.gemini_api_key = "test-key"
+    ok_resp = MagicMock()
+    ok_resp.json.return_value = {"candidates": [{"content": {"parts": [{"text": "Recovered OK"}]}}]}
+    ok_resp.raise_for_status.return_value = None
+
+    try:
+        with (
+            patch("app.services.ai_analyst.time.sleep") as mock_sleep,
+            patch("app.services.ai_analyst.httpx.post", side_effect=[_http_err(503), ok_resp]) as mock_post,
+        ):
+            csrf = extract_csrf(client.get("/audit").text)
+            r = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r.status_code == 200
+            assert "Recovered OK" in r.text
+            assert mock_post.call_count == 2
+            mock_sleep.assert_called_once()
+    finally:
+        settings.gemini_api_key = None
+
+
+def test_ai_analyst_503_twice_uses_fallback_model(client):
+    _signup(client, "fb503@example.com")
+    settings.gemini_api_key = "test-key"
+    settings.gemini_fallback_model = "gemini-fallback-flash"
+    ok_resp = MagicMock()
+    ok_resp.json.return_value = {"candidates": [{"content": {"parts": [{"text": "Fallback OK"}]}}]}
+    ok_resp.raise_for_status.return_value = None
+
+    try:
+        with (
+            patch("app.services.ai_analyst.time.sleep"),
+            patch(
+                "app.services.ai_analyst.httpx.post",
+                side_effect=[_http_err(503), _http_err(503), ok_resp],
+            ) as mock_post,
+        ):
+            csrf = extract_csrf(client.get("/audit").text)
+            r = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r.status_code == 200
+            assert "Fallback OK" in r.text
+            assert mock_post.call_count == 3
+            assert "gemini-fallback-flash" in mock_post.call_args_list[2].args[0]
+    finally:
+        settings.gemini_api_key = None
+        settings.gemini_fallback_model = ""
+
+
+def test_ai_analyst_404_does_not_retry(client):
+    _signup(client, "no404@example.com")
+    settings.gemini_api_key = "test-key"
+    try:
+        with (
+            patch("app.services.ai_analyst.time.sleep") as mock_sleep,
+            patch("app.services.ai_analyst.httpx.post", side_effect=_http_err(404)) as mock_post,
+        ):
+            csrf = extract_csrf(client.get("/audit").text)
+            r = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r.status_code == 200
+            assert "temporarily unavailable" in r.text
+            assert mock_post.call_count == 1
+            mock_sleep.assert_not_called()
+    finally:
+        settings.gemini_api_key = None

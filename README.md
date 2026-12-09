@@ -38,6 +38,7 @@ uvicorn app.main:app --reload
 | `ENVIRONMENT` | `production` (default), `development`, or `test`. |
 | `GEMINI_API_KEY` | Optional Google Gemini API key for the AI Audit Analyst. |
 | `GEMINI_MODEL` | Gemini model ID (default `gemini-3.8-flash`). |
+| `GEMINI_FALLBACK_MODEL` | Optional fallback Gemini model ID used if the primary model returns 429/503 (default empty). |
 
 ## Deployment (Render + Neon)
 

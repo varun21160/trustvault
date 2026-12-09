@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 import json
 import logging
+import time
 
 import httpx
 
@@ -8,6 +9,38 @@ from app.config import settings
 from app.models.audit_log import AuditLog
 
 logger = logging.getLogger(__name__)
+RETRYABLE_STATUS_CODES = {429, 503}
+
+
+def _call_gemini(model: str, prompt: str, timeout: float) -> str:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    resp = httpx.post(
+        url,
+        headers={
+            "x-goog-api-key": settings.gemini_api_key or "",
+            "content-type": "application/json",
+        },
+        json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"maxOutputTokens": 400},
+        },
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    return data["candidates"][0]["content"]["parts"][0]["text"]
+
+
+def _log_gemini_error(exc: Exception) -> None:
+    status_code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+    raw_detail = exc.response.text[:200] if isinstance(exc, httpx.HTTPStatusError) else str(exc)[:200]
+    safe_detail = raw_detail.replace(settings.gemini_api_key, "[REDACTED]") if settings.gemini_api_key else raw_detail
+    logger.warning(
+        "Gemini API call failed: type=%s status=%s detail=%s",
+        type(exc).__name__,
+        status_code,
+        safe_detail,
+    )
 
 
 def analyze_audit_metadata(entries: Sequence[AuditLog]) -> str:
@@ -40,32 +73,39 @@ def analyze_audit_metadata(entries: Sequence[AuditLog]) -> str:
         + json.dumps(metadata)
     )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+    deadline = time.monotonic() + 12.0
 
     try:
-        resp = httpx.post(
-            url,
-            headers={
-                "x-goog-api-key": settings.gemini_api_key,
-                "content-type": "application/json",
-            },
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": 400},
-            },
-            timeout=10.0,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return data["candidates"][0]["content"]["parts"][0]["text"]
+        return _call_gemini(settings.gemini_model, prompt, timeout=min(10.0, max(1.0, deadline - time.monotonic())))
+    except httpx.HTTPStatusError as exc:
+        _log_gemini_error(exc)
+        if exc.response.status_code not in RETRYABLE_STATUS_CODES:
+            return "AI Audit Analyst is temporarily unavailable. Please rely on the rule-based alerts above."
+
+        # Retry once on 429/503 after a short wait
+        if deadline - time.monotonic() > 2.5:
+            time.sleep(1.5)
+            try:
+                return _call_gemini(
+                    settings.gemini_model,
+                    prompt,
+                    timeout=min(10.0, max(1.0, deadline - time.monotonic())),
+                )
+            except Exception as retry_exc:
+                _log_gemini_error(retry_exc)
+
+        # Optional fallback model if configured
+        if settings.gemini_fallback_model and deadline - time.monotonic() > 1.0:
+            try:
+                return _call_gemini(
+                    settings.gemini_fallback_model,
+                    prompt,
+                    timeout=min(10.0, max(1.0, deadline - time.monotonic())),
+                )
+            except Exception as fb_exc:
+                _log_gemini_error(fb_exc)
+
+        return "AI Audit Analyst is temporarily unavailable. Please rely on the rule-based alerts above."
     except Exception as exc:
-        status_code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
-        raw_detail = exc.response.text[:200] if isinstance(exc, httpx.HTTPStatusError) else str(exc)[:200]
-        safe_detail = raw_detail.replace(settings.gemini_api_key, "[REDACTED]") if settings.gemini_api_key else raw_detail
-        logger.warning(
-            "Gemini API call failed: type=%s status=%s detail=%s",
-            type(exc).__name__,
-            status_code,
-            safe_detail,
-        )
+        _log_gemini_error(exc)
         return "AI Audit Analyst is temporarily unavailable. Please rely on the rule-based alerts above."
