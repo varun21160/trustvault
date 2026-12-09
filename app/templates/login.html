@@ -1,18 +1,38 @@
 {% extends "base.html" %}
 {% block title %}Log in — TrustVault{% endblock %}
 {% block content %}
-<article style="max-width: 460px; margin: 2rem auto;">
-  <h2>Log in</h2>
-  <form method="post" action="/login">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="email">Email</label>
-    <input type="email" id="email" name="email" required autocomplete="email">
+<div class="tv-auth-grid">
+  <article class="tv-card">
+    <h2>Log in</h2>
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="email">Email</label>
+      <input type="email" id="email" name="email" required autocomplete="email">
 
-    <label for="password">Password</label>
-    <input type="password" id="password" name="password" required autocomplete="current-password">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" required autocomplete="current-password">
 
-    <button type="submit">Log in</button>
-  </form>
-  <p><small>Need an account? <a href="/signup">Sign up</a></small></p>
-</article>
+      <button type="submit">Log in</button>
+    </form>
+    <p><small>Need an account? <a href="/signup">Sign up</a></small></p>
+  </article>
+
+  <aside class="tv-card">
+    <h3>Confidential sharing, provably enforced</h3>
+    <div class="tv-chain-strip" aria-hidden="true">
+      <span class="tv-chain-block">0000..genesis</span>
+      <span class="tv-chain-link">&rarr;</span>
+      <span class="tv-chain-block">upload#a1f</span>
+      <span class="tv-chain-link">&rarr;</span>
+      <span class="tv-chain-block">share#9c2</span>
+      <span class="tv-chain-link">&rarr;</span>
+      <span class="tv-chain-block">revoke#4e8</span>
+    </div>
+    <ul>
+      <li><strong>Server-side access control:</strong> Every request is checked against live database grants.</li>
+      <li><strong>Instant revocation:</strong> Revoking access or expiry stops old links immediately.</li>
+      <li><strong>Tamper-evident audit trail:</strong> Hash-chained, append-only logs prove who did what.</li>
+    </ul>
+  </aside>
+</div>
 {% endblock %}

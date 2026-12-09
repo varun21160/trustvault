@@ -1,16 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}TrustVault{% endblock %}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css">
+  <link rel="stylesheet" href="/static/trustvault.css">
 </head>
 <body>
-  <header class="container">
-    <nav>
+  <header class="tv-header">
+    <nav class="container">
       <ul>
-        <li><strong><a href="/">TrustVault</a></strong></li>
+        <li>
+          <a href="/" class="tv-brand">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <span>TrustVault</span>
+          </a>
+          <span class="tv-tagline">Share securely. Prove everything.</span>
+        </li>
       </ul>
       <ul>
         {% if user %}
@@ -20,9 +30,9 @@
           <li><a href="/audit">Audit Log</a></li>
           <li><small>{{ user.email }} ({{ user.role.value }})</small></li>
           <li>
-            <form method="post" action="/logout" style="margin: 0;">
+            <form method="post" action="/logout" class="tv-nav-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit" class="secondary outline" style="padding: 0.35rem 0.75rem;">Log out</button>
+              <button type="submit" class="secondary outline tv-nav-btn">Log out</button>
             </form>
           </li>
         {% else %}
@@ -34,9 +44,9 @@
   </header>
   <main class="container">
     {% if error %}
-      <article style="border-left: 4px solid var(--pico-del-color); padding: 0.75rem 1rem;">
+      <div class="tv-error-banner" role="alert">
         <strong>Error:</strong> {{ error }}
-      </article>
+      </div>
     {% endif %}
     {% block content %}{% endblock %}
   </main>
