@@ -112,6 +112,12 @@ Admins can export the full audit log from `/audit/export` (JSON Lines) and verif
 python scripts/verify_audit_export.py audit_export.jsonl
 ```
 
+To verify PostgreSQL `audit_log` immutability against a live database using the restricted `trustvault_app` role:
+
+```bash
+DATABASE_URL="postgresql+psycopg://trustvault_app:PASSWORD@HOST/DB" python scripts/check_audit_lock.py
+```
+
 ## AI Analyst
 
 The AI Audit Analyst on `/audit` is **advisory only** and **never makes access decisions**. It sends only audit metadata (`ts`, `actor_id`, `action`, `outcome`, `document_id`)—never file contents, filenames, or emails—to the Gemini API, and degrades gracefully if the API is unavailable.

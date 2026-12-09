@@ -1,3 +1,4 @@
+# Run ONLY with the restricted trustvault_app role's DATABASE_URL. Never put credentials in this file.
 import os
 from sqlalchemy import create_engine, text
 
