@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_owner_password
+          POSTGRES_DB: trustvault
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run migrations as owner
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:ci_owner_password@localhost:5432/trustvault
+          ENVIRONMENT: test
+          SECRET_KEY: ci-throwaway-secret-key-not-for-prod
+        run: alembic upgrade head
+
+      - name: Create restricted trustvault_app role
+        run: |
+          PGPASSWORD=ci_owner_password psql -h localhost -U postgres -d trustvault -c "
+            CREATE ROLE trustvault_app WITH LOGIN PASSWORD 'ci_app_password';
+            GRANT USAGE ON SCHEMA public TO trustvault_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON users, sessions, documents, grants TO trustvault_app;
+            GRANT SELECT, INSERT ON audit_log TO trustvault_app;
+            GRANT USAGE, SELECT ON SEQUENCE audit_log_id_seq TO trustvault_app;
+          "
+
+      - name: Run pytest (including live Postgres tests as trustvault_app)
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: ci-throwaway-secret-key-not-for-prod
+          TEST_DATABASE_URL: postgresql+psycopg://trustvault_app:ci_app_password@localhost:5432/trustvault
+        run: pytest -v

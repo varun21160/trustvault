@@ -1,5 +1,7 @@
 # TrustVault
 
+[![CI](https://github.com/YOUR_USERNAME/trustvault/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/trustvault/actions/workflows/ci.yml)
+
 TrustVault is a secure document-sharing platform with server-side access control, instant revocation, and a tamper-evident audit trail. Share confidential files with view or download permissions, revoke access instantly, and prove exactly who did what and when.
 
 ## Architecture
