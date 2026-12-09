@@ -16,6 +16,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def _pg_session_factory():
+    assert TEST_DB_URL is not None
     engine = create_engine(TEST_DB_URL, pool_pre_ping=True)
     return sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
