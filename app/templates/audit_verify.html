@@ -1,15 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Verify Audit Chain — TrustVault{% endblock %}
 {% block content %}
-<article>
+<article class="tv-card">
   <h2>Audit Chain Verification</h2>
-  <p>Total entries checked: <strong>{{ total_rows }}</strong></p>
-  <p>Latest <code>entry_hash</code>: <code>{{ latest_hash }}</code></p>
   {% if is_valid %}
-    <p style="color: var(--pico-ins-color);"><strong>VALID:</strong> All hash-chain links match.</p>
+    <div class="tv-status-valid">
+      <strong>VALID:</strong> All hash-chain links match.
+    </div>
   {% else %}
-    <p style="color: var(--pico-del-color);"><strong>BROKEN:</strong> First broken link at audit_log ID <code>{{ first_broken_id }}</code>.</p>
+    <div class="tv-status-broken">
+      <strong>BROKEN:</strong> First broken link at audit_log ID <code>{{ first_broken_id }}</code>.
+    </div>
   {% endif %}
+  <p>Total entries checked: <strong>{{ total_rows }}</strong></p>
+  <p>Latest <code>entry_hash</code>: <span class="tv-hash-chip">{{ latest_hash }}</span></p>
   <a href="/audit" role="button" class="secondary">Back to Audit Log</a>
 </article>
 {% endblock %}

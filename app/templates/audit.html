@@ -1,28 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Audit Log — TrustVault{% endblock %}
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center;">
+<div class="tv-row-between">
   <h2>Audit Log</h2>
-  <div>
-    <form method="post" action="/audit/analyze" style="display: inline; margin: 0;">
+  <div class="tv-flex-form">
+    <form method="post" action="/audit/analyze" class="tv-nav-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="outline" style="padding: 0.35rem 0.75rem;">Analyze with AI</button>
+      <button type="submit" class="outline tv-nav-btn">Analyze with AI</button>
     </form>
     {% if suspicious_alerts %}
-      <mark style="background: var(--pico-del-color); color: white; padding: 0.25rem 0.6rem; border-radius: 4px;">
+      <span class="tv-chip tv-chip-denied">
         Suspicious Activity ({{ suspicious_alerts | length }})
-      </mark>
+      </span>
     {% endif %}
     {% if user.role.value == "admin" %}
       <a href="/audit/verify" role="button" class="secondary">Verify Hash Chain</a>
+      <a href="/audit/export" role="button" class="secondary">Export JSONL</a>
     {% endif %}
   </div>
 </div>
 
 {% if suspicious_alerts %}
-<article style="border-left: 4px solid var(--pico-del-color);">
+<article class="tv-alert-banner">
   <strong>Rule-Based Alerts:</strong>
-  <ul style="margin-bottom: 0;">
+  <ul>
     {% for alert in suspicious_alerts %}
       <li>{{ alert }}</li>
     {% endfor %}
@@ -31,54 +32,62 @@
 {% endif %}
 
 {% if ai_summary %}
-<article style="border-left: 4px solid var(--pico-primary);">
+<article class="tv-advisory-card">
   <strong>AI Audit Analyst (Advisory Only):</strong>
-  <p style="white-space: pre-wrap; margin-bottom: 0;">{{ ai_summary }}</p>
+  <p class="tv-prewrap">{{ ai_summary }}</p>
 </article>
 {% endif %}
 
-<form method="get" action="/audit" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
-  <input type="text" name="document_id" placeholder="Document UUID" value="{{ filters.document_id }}" style="flex: 2;">
-  <input type="text" name="action" placeholder="Action (e.g. download)" value="{{ filters.action }}" style="flex: 1;">
-  <input type="date" name="date_from" value="{{ filters.date_from }}" style="flex: 1;">
-  <input type="date" name="date_to" value="{{ filters.date_to }}" style="flex: 1;">
-  <button type="submit" style="flex: 0;">Filter</button>
+<form method="get" action="/audit" class="tv-flex-form">
+  <input type="text" name="document_id" placeholder="Document UUID" value="{{ filters.document_id }}">
+  <input type="text" name="action" placeholder="Action (e.g. download)" value="{{ filters.action }}">
+  <input type="date" name="date_from" value="{{ filters.date_from }}" aria-label="Date from">
+  <input type="date" name="date_to" value="{{ filters.date_to }}" aria-label="Date to">
+  <button type="submit">Filter</button>
 </form>
 
 {% if entries %}
-<figure>
-<table>
-  <thead>
-    <tr>
-      <th>ID</th>
-      <th>Timestamp (UTC)</th>
-      <th>Action</th>
-      <th>Outcome</th>
-      <th>Actor</th>
-      <th>Target</th>
-      <th>Document</th>
-      <th>IP</th>
-      <th>Hash (prefix)</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for e in entries %}
-    <tr>
-      <td>{{ e.id }}</td>
-      <td><small>{{ e.ts.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
-      <td><code>{{ e.action }}</code></td>
-      <td><mark>{{ e.outcome }}</mark></td>
-      <td><small>{{ user_emails.get(e.actor_id, e.actor_id) if e.actor_id else '—' }}</small></td>
-      <td><small>{{ user_emails.get(e.target_user_id, e.target_user_id) if e.target_user_id else '—' }}</small></td>
-      <td><small>{{ e.document_id or '—' }}</small></td>
-      <td><small>{{ e.ip or '—' }}</small></td>
-      <td><code>{{ e.entry_hash[:12] }}...</code></td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</figure>
+<div class="tv-table-wrap">
+  <table class="tv-sticky-head">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Timestamp (UTC)</th>
+        <th>Action</th>
+        <th>Outcome</th>
+        <th>Actor</th>
+        <th>Target</th>
+        <th>Document</th>
+        <th>IP</th>
+        <th>Hash (prefix)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in entries %}
+      <tr>
+        <td>{{ e.id }}</td>
+        <td><small>{{ e.ts.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
+        <td><code>{{ e.action }}</code></td>
+        <td>
+          {% if e.outcome == "denied" %}
+            <span class="tv-chip tv-chip-denied">{{ e.outcome }}</span>
+          {% else %}
+            <span class="tv-chip tv-chip-success">{{ e.outcome }}</span>
+          {% endif %}
+        </td>
+        <td><small>{{ user_emails.get(e.actor_id, e.actor_id) if e.actor_id else '—' }}</small></td>
+        <td><small>{{ user_emails.get(e.target_user_id, e.target_user_id) if e.target_user_id else '—' }}</small></td>
+        <td><small>{{ e.document_id or '—' }}</small></td>
+        <td><small>{{ e.ip or '—' }}</small></td>
+        <td><span class="tv-hash-chip">{{ e.entry_hash[:12] }}...</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% else %}
-<p>No audit entries found.</p>
+<article class="tv-card">
+  <p>No audit entries found.</p>
+</article>
 {% endif %}
 {% endblock %}
