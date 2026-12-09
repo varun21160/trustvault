@@ -209,6 +209,17 @@ def view_document(
     file_bytes = doc.data or b""
     file_name = doc.original_name
     file_type = doc.content_type
+    if compute_sha256(file_bytes) != doc.sha256:
+        audit.record(
+            db,
+            actor_id=user.id,
+            action="integrity_failed",
+            document_id=doc.id,
+            ip=_client_ip(request),
+            outcome="denied",
+        )
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Document unavailable")
     audit.record(
         db,
         actor_id=user.id,
@@ -244,6 +255,17 @@ def download_document(
     file_bytes = doc.data or b""
     file_name = doc.original_name
     file_type = doc.content_type
+    if compute_sha256(file_bytes) != doc.sha256:
+        audit.record(
+            db,
+            actor_id=user.id,
+            action="integrity_failed",
+            document_id=doc.id,
+            ip=_client_ip(request),
+            outcome="denied",
+        )
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Document unavailable")
     audit.record(
         db,
         actor_id=user.id,

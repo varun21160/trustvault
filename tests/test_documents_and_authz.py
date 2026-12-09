@@ -348,3 +348,31 @@ def test_view_reads_bytes_before_commit(client, db_session):
         assert data_loaded_at_commit == [True]
     finally:
         db_session.commit = orig_commit
+
+
+def test_document_integrity_check_refuses_tampered_bytes(client, db_session):
+    _signup_and_login(client, "integrity@example.com")
+    doc_id = _upload_txt(client, content=b"original-content")
+
+    # Normal download works
+    assert client.get(f"/documents/{doc_id}/download").status_code == 200
+
+    # Tamper with stored bytes directly in DB
+    doc = db_session.scalar(select(Document).where(Document.id == doc_id))
+    assert doc is not None
+    doc.data = b"tampered-content"
+    db_session.commit()
+
+    r = client.get(f"/documents/{doc_id}/download")
+    assert r.status_code == 500
+    assert "original-content" not in r.text
+    assert "tampered-content" not in r.text
+
+    row = db_session.scalar(
+        select(AuditLog).where(
+            AuditLog.document_id == doc_id,
+            AuditLog.action == "integrity_failed",
+            AuditLog.outcome == "denied",
+        )
+    )
+    assert row is not None
