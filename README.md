@@ -103,3 +103,7 @@ The AI Audit Analyst on `/audit` is **advisory only** and **never makes access d
 - The AI analyst depends on an external API and falls back to a message if it fails.
 - Free Render instances sleep, so the first request can take up to a minute.
 - Login rate limiting is per IP only.
+
+## Proof & Screenshots
+
+See [docs/PROOF.md](docs/PROOF.md) for live verification screenshots.
