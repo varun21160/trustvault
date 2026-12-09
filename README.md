@@ -1,8 +1,19 @@
 # TrustVault
 
-[![CI](https://github.com/YOUR_USERNAME/trustvault/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/trustvault/actions/workflows/ci.yml)
+[![CI](https://github.com/varun21160/trustvault/actions/workflows/ci.yml/badge.svg)](https://github.com/varun21160/trustvault/actions/workflows/ci.yml)
 
 TrustVault is a secure document-sharing platform with server-side access control, instant revocation, and a tamper-evident audit trail. Share confidential files with view or download permissions, revoke access instantly, and prove exactly who did what and when.
+
+## Features
+
+- **Server-side access control (`authz.py`):** Every document route calls `require_access()` against the live database; unauthorised or missing documents return `404`.
+- **Instant revocation & share expiry:** Revoking a grant or reaching `expires_at` takes effect on the very next request.
+- **Document integrity check:** Recomputes SHA-256 before serving `view` or `download` bytes and logs `integrity_failed` on mismatch.
+- **Tamper-evident audit trail:** Hash-chained `audit_log` with `pg_advisory_xact_lock`, PostgreSQL `UPDATE`/`DELETE`/`TRUNCATE` triggers, and restricted `trustvault_app` DB role.
+- **Per-document access history:** Owners and admins see the last 50 audit events on the document detail page.
+- **Offline audit verifier:** Export `/audit/export` as JSON Lines and verify independently with `scripts/verify_audit_export.py`.
+- **AI Audit Analyst & rule-based alerts:** Deterministic alerts for denied-access bursts plus an advisory-only Gemini summary.
+- **CI with PostgreSQL 16:** Automated test suite running against a live `postgres:16` service container as `trustvault_app`.
 
 ## Architecture
 
@@ -46,7 +57,7 @@ uvicorn app.main:app --reload
 
 1. **Neon (PostgreSQL):**
    - Create a Neon project and copy the **owner** connection string (`postgresql+psycopg://...`).
-   - **Important:** Use only letters and numbers in your database password, and ensure there is an `@` between the password and the host.
+   - **Important:** Use only letters and numbers in your `DATABASE_URL` password, and ensure there is an `@` between the password and the host.
    - Run migrations and seed **manually from your local machine** using the owner role:
      ```bash
      DATABASE_URL="postgresql+psycopg://OWNER:PASS@HOST/DB?sslmode=require" alembic upgrade head
@@ -64,7 +75,7 @@ uvicorn app.main:app --reload
    - Connect your private GitHub repository.
    - **Build Command:** `pip install -r requirements.txt`
    - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - **Environment Variables:** Set `DATABASE_URL` (using `trustvault_app`), `SECRET_KEY`, `COOKIE_SECURE=true`, `ENVIRONMENT=production`, and optionally `GEMINI_API_KEY` / `GEMINI_MODEL`.
+   - **Environment Variables:** Set `DATABASE_URL` (using `trustvault_app`), `SECRET_KEY`, `COOKIE_SECURE=true`, `ENVIRONMENT=production`, and optionally `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`.
 
 ## Demo Accounts (Demo Only)
 
@@ -81,7 +92,7 @@ Created by `scripts/seed.py` for evaluation:
 | **G2** (Immediate revocation) | `test_g2_revoke_is_immediate`, `test_expired_share_grant_refused_server_side` |
 | **G3** (Permission levels enforced) | `test_g3_view_only_cannot_download` |
 | **G4** (Owner/admin only) | `test_g4_non_owner_with_download_cannot_share_revoke_or_delete`, `test_admin_can_share_revoke_and_delete_via_require_access` |
-| **G5** (Tamper-evident audit trail) | `test_g5_all_actions_and_hash_chain_verification`, `test_g5_tampering_detected_by_verify`, `test_postgres_audit_log_blocks_update_delete_truncate` `[TEST_DATABASE_URL]`, `test_postgres_parallel_audit_inserts_keep_chain_valid` `[TEST_DATABASE_URL]` |
+| **G5** (Tamper-evident audit trail) | `test_g5_all_actions_and_hash_chain_verification`, `test_g5_tampering_detected_by_verify`, `test_offline_audit_export_and_verifier`, `test_postgres_audit_log_blocks_update_delete_truncate` `[TEST_DATABASE_URL]`, `test_postgres_parallel_audit_inserts_keep_chain_valid` `[TEST_DATABASE_URL]` |
 
 ```bash
 # Run unit tests
@@ -91,18 +102,28 @@ pytest -v
 TEST_DATABASE_URL="postgresql+psycopg://trustvault_app:PASSWORD@HOST/DB" pytest -v
 ```
 
+In GitHub Actions (`.github/workflows/ci.yml`), CI runs `alembic upgrade head` against a `postgres:16` service container, creates the restricted `trustvault_app` role, and runs `pytest -v` with `TEST_DATABASE_URL` set.
+
+## Offline Audit Verifier
+
+Admins can export the full audit log from `/audit/export` (JSON Lines) and verify the hash chain offline without any app or database dependencies:
+
+```bash
+python scripts/verify_audit_export.py audit_export.jsonl
+```
+
 ## AI Analyst
 
 The AI Audit Analyst on `/audit` is **advisory only** and **never makes access decisions**. It sends only audit metadata (`ts`, `actor_id`, `action`, `outcome`, `document_id`)—never file contents, filenames, or emails—to the Gemini API, and degrades gracefully if the API is unavailable.
 
 ## Known Limitations
 
-- Revoke-versus-download concurrency is tested only sequentially (`test_g2_revoke_is_immediate`).
-- Document routes have no per-user rate limit.
-- Every denied access writes an audit row, so a logged-in user could grow the log.
-- The AI analyst depends on an external API and falls back to a message if it fails.
+- Revoke-versus-download is tested sequentially, not under real concurrency (`test_g2_revoke_is_immediate`).
+- No per-user rate limit on document routes.
+- Denied-access attempts each write an audit row, so a logged-in user could grow the log.
+- Login throttling is per IP only.
 - Free Render instances sleep, so the first request can take up to a minute.
-- Login rate limiting is per IP only.
+- The AI analyst depends on Google's Gemini API, which can be temporarily overloaded; the app retries once, tries `GEMINI_FALLBACK_MODEL`, then shows a fallback message, and the rule-based alerts always work.
 
 ## Proof & Screenshots
 
