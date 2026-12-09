@@ -206,8 +206,18 @@ def _http_err(status_code: int) -> httpx.HTTPStatusError:
     return httpx.HTTPStatusError(f"{status_code}", request=req, response=resp)
 
 
+def _upload_one(client) -> None:
+    up_csrf = extract_csrf(client.get("/documents/upload").text)
+    client.post(
+        "/documents/upload",
+        data={"csrf_token": up_csrf},
+        files={"file": ("doc.txt", b"hello", "text/plain")},
+    )
+
+
 def test_ai_analyst_retries_503_then_succeeds(client):
     _signup(client, "retry503@example.com")
+    _upload_one(client)
     settings.gemini_api_key = "test-key"
     ok_resp = MagicMock()
     ok_resp.json.return_value = {"candidates": [{"content": {"parts": [{"text": "Recovered OK"}]}}]}
@@ -230,6 +240,7 @@ def test_ai_analyst_retries_503_then_succeeds(client):
 
 def test_ai_analyst_503_twice_uses_fallback_model(client):
     _signup(client, "fb503@example.com")
+    _upload_one(client)
     settings.gemini_api_key = "test-key"
     settings.gemini_fallback_model = "gemini-fallback-flash"
     ok_resp = MagicMock()
@@ -257,6 +268,7 @@ def test_ai_analyst_503_twice_uses_fallback_model(client):
 
 def test_ai_analyst_404_does_not_retry(client):
     _signup(client, "no404@example.com")
+    _upload_one(client)
     settings.gemini_api_key = "test-key"
     try:
         with (
