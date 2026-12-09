@@ -16,7 +16,7 @@ from app.services.auth import SESSION_COOKIE_NAME, generate_csrf_token
 logger = logging.getLogger(__name__)
 app = FastAPI(title="TrustVault", docs_url=None, redoc_url=None)
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(auth.router)
