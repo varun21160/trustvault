@@ -283,3 +283,42 @@ def test_ai_analyst_404_does_not_retry(client):
             mock_sleep.assert_not_called()
     finally:
         settings.gemini_api_key = None
+
+
+def test_ai_analyst_joins_multiple_parts_and_escapes_script(client):
+    _signup(client, "multipart@example.com")
+    _upload_one(client)
+    settings.gemini_api_key = "test-key"
+    ok_resp = MagicMock()
+    ok_resp.json.return_value = {
+        "candidates": [{"content": {"parts": [{"text": "Part 1. "}, {"text": "<script>Part 2</script>"}]}}]
+    }
+    ok_resp.raise_for_status.return_value = None
+
+    try:
+        with patch("app.services.ai_analyst.httpx.post", return_value=ok_resp):
+            csrf = extract_csrf(client.get("/audit").text)
+            r = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r.status_code == 200
+            assert "Part 1. &lt;script&gt;Part 2&lt;/script&gt;" in r.text
+            assert "<script>Part 2</script>" not in r.text
+    finally:
+        settings.gemini_api_key = None
+
+
+def test_ai_analyst_empty_parts_falls_back(client):
+    _signup(client, "noparts@example.com")
+    _upload_one(client)
+    settings.gemini_api_key = "test-key"
+    empty_resp = MagicMock()
+    empty_resp.json.return_value = {"candidates": [{"content": {"parts": [{"inlineData": {}}]}}]}
+    empty_resp.raise_for_status.return_value = None
+
+    try:
+        with patch("app.services.ai_analyst.httpx.post", return_value=empty_resp):
+            csrf = extract_csrf(client.get("/audit").text)
+            r = client.post("/audit/analyze", data={"csrf_token": csrf})
+            assert r.status_code == 200
+            assert "temporarily unavailable" in r.text
+    finally:
+        settings.gemini_api_key = None

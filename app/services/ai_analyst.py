@@ -22,13 +22,17 @@ def _call_gemini(model: str, prompt: str, timeout: float) -> str:
         },
         json={
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"maxOutputTokens": 400},
+            "generationConfig": {"maxOutputTokens": 1500},
         },
         timeout=timeout,
     )
     resp.raise_for_status()
     data = resp.json()
-    return data["candidates"][0]["content"]["parts"][0]["text"]
+    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    text = "".join(p["text"] for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)).strip()
+    if not text:
+        raise ValueError("Gemini response contained no text parts")
+    return text
 
 
 def _log_gemini_error(exc: Exception) -> None:
