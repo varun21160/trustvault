@@ -68,8 +68,10 @@ def analyze_audit_metadata(entries: Sequence[AuditLog]) -> str:
 
     prompt = (
         "You are a security audit analyst. Summarize the following audit log metadata "
-        "in plain language and highlight any unusual patterns (e.g. repeated denied attempts, "
-        "odd-hour downloads, or bursts of shares). Keep it concise and advisory only.\n\n"
+        "in plain text with no markdown (no asterisks, no bullet symbols, no headings), "
+        "using short paragraphs separated by blank lines. Highlight any unusual patterns "
+        "(e.g. repeated denied attempts, odd-hour downloads, or bursts of shares). "
+        "Keep it concise and advisory only.\n\n"
         + json.dumps(metadata)
     )
 
