@@ -1,37 +1,45 @@
 {% extends "base.html" %}
 {% block title %}My Documents — TrustVault{% endblock %}
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center;">
+<div class="tv-row-between">
   <h2>My Documents</h2>
   <a href="/documents/upload" role="button">Upload Document</a>
 </div>
 {% if documents %}
-<table>
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Type</th>
-      <th>Size</th>
-      <th>Uploaded</th>
-      <th>Actions</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for doc in documents %}
-    <tr>
-      <td><a href="/documents/{{ doc.id }}">{{ doc.original_name }}</a></td>
-      <td><code>{{ doc.content_type }}</code></td>
-      <td>{{ doc.size_bytes }} B</td>
-      <td>{{ doc.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-      <td>
-        <a href="/documents/{{ doc.id }}/view" target="_blank">View</a> |
-        <a href="/documents/{{ doc.id }}/download">Download</a>
-      </td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="tv-table-wrap">
+  <table class="tv-sticky-head">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Permission</th>
+        <th>Type</th>
+        <th>Size</th>
+        <th>Uploaded</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for doc in documents %}
+      <tr>
+        <td><a href="/documents/{{ doc.id }}">{{ doc.original_name }}</a></td>
+        <td><span class="tv-chip tv-chip-owner">Owner</span></td>
+        <td><code>{{ doc.content_type }}</code></td>
+        <td>{{ doc.size_bytes }} B</td>
+        <td>{{ doc.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td>
+          <a href="/documents/{{ doc.id }}/view" target="_blank">View</a> |
+          <a href="/documents/{{ doc.id }}/download">Download</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% else %}
-<p>You haven't uploaded any documents yet.</p>
+<article class="tv-card">
+  <h3>No documents yet</h3>
+  <p>Your vault is empty. Upload a confidential file to share it securely with view or download permissions.</p>
+  <a href="/documents/upload" role="button">Upload your first document</a>
+</article>
 {% endif %}
 {% endblock %}

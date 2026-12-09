@@ -1,99 +1,111 @@
 {% extends "base.html" %}
 {% block title %}{{ doc.original_name }} — TrustVault{% endblock %}
 {% block content %}
-<article>
-  <header style="display: flex; justify-content: space-between; align-items: center;">
+<article class="tv-card">
+  <header class="tv-row-between">
     <div>
-      <h2 style="margin-bottom: 0;">{{ doc.original_name }}</h2>
-      <small>Access: <mark>{{ access_level | upper }}</mark> · {{ doc.content_type }} · {{ doc.size_bytes }} B</small>
+      <h2>{{ doc.original_name }}</h2>
+      <small>
+        {% if access_level == "owner" %}
+          <span class="tv-chip tv-chip-owner">Owner</span>
+        {% elif access_level == "download" %}
+          <span class="tv-chip tv-chip-download">Download</span>
+        {% else %}
+          <span class="tv-chip tv-chip-view">View</span>
+        {% endif %}
+        · {{ doc.content_type }} · {{ doc.size_bytes }} B
+      </small>
     </div>
-    <div>
+    <div class="tv-flex-form">
       <a href="/documents/{{ doc.id }}/view" target="_blank" role="button" class="secondary">View</a>
       {% if access_level in ("owner", "download") %}
         <a href="/documents/{{ doc.id }}/download" role="button">Download</a>
       {% endif %}
     </div>
   </header>
-  <p><small>SHA-256: <code>{{ doc.sha256 }}</code></small></p>
+  <p><small>SHA-256: <span class="tv-hash-chip">{{ doc.sha256 }}</span></small></p>
 </article>
 
 {% if access_level == "owner" %}
-<article>
+<article class="tv-card">
   <h3>Share Document</h3>
-  <form method="post" action="/documents/{{ doc.id }}/share" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+  <form method="post" action="/documents/{{ doc.id }}/share" class="tv-flex-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="email" name="email" placeholder="Recipient email" required style="flex: 2;">
-    <select name="level" style="flex: 1;">
+    <input type="email" name="email" placeholder="Recipient email" required>
+    <select name="level" aria-label="Permission level">
       <option value="view">View only</option>
       <option value="download">Download</option>
     </select>
-    <button type="submit" style="flex: 0;">Share</button>
+    <input type="number" name="expires_hours" min="1" max="8760" placeholder="Expiry hours (optional)">
+    <button type="submit">Share</button>
   </form>
 
   <h4>Active Grants</h4>
   {% if grants %}
-  <table>
-    <thead>
-      <tr>
-        <th>User</th>
-        <th>Level</th>
-        <th>Action</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for item in grants %}
-      <tr>
-        <td>{{ item.email }}</td>
-        <td><mark>{{ item.grant.level.value | upper }}</mark></td>
-        <td>
-          <form method="post" action="/documents/{{ doc.id }}/revoke" style="margin: 0;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="target_user_id" value="{{ item.grant.user_id }}">
-            <button type="submit" class="secondary outline" style="padding: 0.25rem 0.6rem;">Revoke</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="tv-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Level</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in grants %}
+        <tr>
+          <td>{{ item.email }}</td>
+          <td>
+            {% if item.grant.level.value == "download" %}
+              <span class="tv-chip tv-chip-download">Download</span>
+            {% else %}
+              <span class="tv-chip tv-chip-view">View</span>
+            {% endif %}
+          </td>
+          <td>
+            <form method="post" action="/documents/{{ doc.id }}/revoke" class="tv-nav-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="target_user_id" value="{{ item.grant.user_id }}">
+              <button type="submit" class="tv-btn-danger">Revoke</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% else %}
   <p><small>Private — not shared with anyone.</small></p>
   {% endif %}
 </article>
 
-<article>
+<article class="tv-card">
   <h3>Access History (Last 50)</h3>
   {% if doc_history %}
-  <table>
-    <thead>
-      <tr>
-        <th>Time (UTC)</th>
-        <th>Actor</th>
-        <th>Action</th>
-        <th>Outcome</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for e in doc_history %}
-      <tr>
-        <td><small>{{ e.ts.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
-        <td><small>{{ actor_emails.get(e.actor_id, e.actor_id) if e.actor_id else '—' }}</small></td>
-        <td><code>{{ e.action }}</code></td>
-        <td><mark>{{ e.outcome }}</mark></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <ul class="tv-timeline">
+    {% for e in doc_history %}
+    <li>
+      <small>{{ e.ts.strftime('%Y-%m-%d %H:%M:%S') }} UTC</small> ·
+      <strong>{{ actor_emails.get(e.actor_id, e.actor_id) if e.actor_id else '—' }}</strong> ·
+      <code>{{ e.action }}</code> ·
+      {% if e.outcome == "denied" %}
+        <span class="tv-chip tv-chip-denied">{{ e.outcome }}</span>
+      {% else %}
+        <span class="tv-chip tv-chip-success">{{ e.outcome }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
   {% else %}
   <p><small>No access history yet.</small></p>
   {% endif %}
 </article>
 
-<article>
+<article class="tv-card">
   <h3>Danger Zone</h3>
-  <form method="post" action="/documents/{{ doc.id }}/delete" style="margin: 0;">
+  <form method="post" action="/documents/{{ doc.id }}/delete" class="tv-nav-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="contrast">Delete Document</button>
+    <button type="submit" class="tv-btn-danger">Delete Document</button>
   </form>
 </article>
 {% endif %}
